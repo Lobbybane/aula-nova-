@@ -2,7 +2,7 @@
 // Uses the browser's ImageDecoder (WebCodecs), which Chrome and Edge have on Windows, macOS and
 // Linux; still pictures fall back to createImageBitmap(). Nothing here talks to the keyboard.
 
-import { normalDelay, STILL_MS } from './screen.js?v=2026.12.16-6';
+import { normalDelay, STILL_MS } from './screen.js?v=2026.12.16-8';
 
 /** Recognise the file by its first bytes; file names and types can't be trusted. */
 function sniff(b) {
@@ -76,3 +76,36 @@ export async function openMedia(file, onProgress) {
     close: () => bitmap.close(),
   };
 }
+
+/**
+ * A made-up animation for checking the keyboard's frame timing: big numbers 1 to `count` on
+ * different colours, `ms` each. Time how long the keyboard takes to count through them.
+ */
+export function timingTest(ms = 125, count = 20) {
+  const W = 240;
+  const H = 135;
+  const frames = Array.from({ length: count }, (_, i) => {
+    const c = document.createElement('canvas');
+    c.width = W;
+    c.height = H;
+    const g = c.getContext('2d');
+    g.fillStyle = `hsl(${(i * 360) / count} 70% 32%)`;
+    g.fillRect(0, 0, W, H);
+    g.fillStyle = '#fff';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.font = 'bold 76px system-ui, sans-serif';
+    g.fillText(String(i + 1), W / 2, 58);
+    g.font = '15px system-ui, sans-serif';
+    g.fillText(`of ${count}`, W / 2, 106);
+    g.fillStyle = 'rgb(255 255 255 / .85)';
+    g.fillRect(0, H - 8, (W * (i + 1)) / count, 8);
+    return c;
+  });
+  return {
+    name: 'Timing test', type: 'test', width: W, height: H, durations: frames.map(() => ms),
+    async frame(i) { return { source: frames[i], release() {} }; },
+    close() {},
+  };
+}
+
