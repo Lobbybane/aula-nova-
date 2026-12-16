@@ -3,10 +3,10 @@
 // Every parser returns { value, problems, warnings }: `problems` mean the reply doesn't match the
 // docs (writes must stay locked); `warnings` are oddities that don't affect safety.
 
-import { hex } from './log.js?v=2026.12.16-6';
+import { hex } from './log.js?v=2026.12.16-7';
 
 export const EFFECTS = [
-  'Off', 'Static', 'Single on', 'Single off', 'Glittering', 'Fluttering', 'Colourful', 'Breath',
+  'Off', 'Static', 'Light on press', 'Dark on press', 'Glittering', 'Fluttering', 'Colourful', 'Breath',
   'Spectrum', 'Outward', 'Scrolling', 'Rolling', 'Rotating', 'Explode', 'Launch', 'Ripples',
   'Flowing', 'Pulsating', 'Tilt', 'Shuttle',
 ];

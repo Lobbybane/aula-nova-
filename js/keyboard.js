@@ -1,7 +1,7 @@
 // Draws the NOVA75. Key centres come from the official driver's layout (via nova75), on a grid
 // 16 key-units wide; the screen sits in the top-right corner beside F12.
 
-import { KEYS } from './layout.js?v=2026.12.16-6';
+import { KEYS, KEY_BY_INDEX } from './layout.js?v=2026.12.16-7';
 
 const BOARD_W = 16;
 const ROW_TOP = [0, 1.25, 2.25, 3.25, 4.25, 5.25];
@@ -40,6 +40,7 @@ export function renderKeyboard(el, paint, opts = {}) {
     const look = paint(k) ?? {};
     const key = document.createElement('div');
     key.className = 'kb-key';
+    key.dataset.index = String(k.index);
     const left = k.x * 15 + 0.5 - k.w / 2;
     Object.assign(key.style, {
       left: pct(left, BOARD_W), top: pct(ROW_TOP[k.row], BOARD_H),
@@ -48,10 +49,7 @@ export function renderKeyboard(el, paint, opts = {}) {
     const cap = document.createElement('span');
     cap.textContent = capText(k.label);
     key.append(cap);
-    if (look.color && look.color.some((c) => c > 0)) {
-      key.style.setProperty('--key-rgb', look.color.join(' '));
-      key.dataset.lit = '';
-    }
+    light(key, look.color);
     key.title = look.title ?? k.label;
     plate.append(key);
   }
@@ -70,6 +68,29 @@ export function renderKeyboard(el, paint, opts = {}) {
 
   board.append(plate);
   el.replaceChildren(board);
+}
+
+function light(key, color) {
+  if (color && color.some((c) => c > 0)) {
+    key.style.setProperty('--key-rgb', color.map(Math.round).join(' '));
+    key.dataset.lit = '';
+  } else {
+    delete key.dataset.lit;
+  }
+}
+
+/**
+ * Recolour a keyboard drawn by renderKeyboard() without rebuilding it (for animated previews).
+ * @param {HTMLElement} el the same container
+ * @param {(key) => number[] | undefined} colorOf per-key colour; nothing = unlit
+ */
+export function repaintKeyboard(el, colorOf, brightness = 1) {
+  const board = el.querySelector('.kb');
+  if (!board) return;
+  board.style.setProperty('--glow', String(brightness));
+  for (const node of board.querySelectorAll('.kb-key')) {
+    light(node, colorOf(KEY_BY_INDEX.get(Number(node.dataset.index))));
+  }
 }
 
 /** Rainbow colour for a key, by its position from left to right. */

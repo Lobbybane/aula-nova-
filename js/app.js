@@ -1,19 +1,21 @@
 // NOVA75 Configurator. Home view: the keyboard and plain-language cards. Screen view (#/screen):
-// GIF upload. Details view (#/details): safety checks, raw readings and the packet log.
-// The only write is the screen upload, and only once the identity checks and reads have passed.
+// GIF upload. Lighting view (#/lighting): built-in effects. Details view (#/details): safety checks,
+// raw readings and the packet log. The only writes are the screen upload and the lighting effect,
+// and only once the identity checks and reads have passed.
 
-import { initLog, log, logText, clearLog, hex16 } from './log.js?v=2026.12.16-6';
-import { describe, logDescription, openVendorInterfaces, collectionText, roleOf, ROLE_LABEL } from './hid.js?v=2026.12.16-6';
-import { EXPECTED, evaluate } from './identity.js?v=2026.12.16-6';
-import { Nova75 } from './protocol.js?v=2026.12.16-6';
-import { readAll, buildBackup, SECTIONS } from './reads.js?v=2026.12.16-6';
-import { renderKeyboard, rainbowAt } from './keyboard.js?v=2026.12.16-6';
-import { KEY_BY_INDEX, keyName } from './layout.js?v=2026.12.16-6';
-import { USER_LIGHT } from './parse.js?v=2026.12.16-6';
-import { initScreenView, update as updateScreenView } from './screen-view.js?v=2026.12.16-6';
+import { initLog, log, logText, clearLog, hex16 } from './log.js?v=2026.12.16-7';
+import { describe, logDescription, openVendorInterfaces, collectionText, roleOf, ROLE_LABEL } from './hid.js?v=2026.12.16-7';
+import { EXPECTED, evaluate } from './identity.js?v=2026.12.16-7';
+import { Nova75 } from './protocol.js?v=2026.12.16-7';
+import { readAll, buildBackup, SECTIONS } from './reads.js?v=2026.12.16-7';
+import { renderKeyboard, rainbowAt } from './keyboard.js?v=2026.12.16-7';
+import { KEY_BY_INDEX, keyName } from './layout.js?v=2026.12.16-7';
+import { USER_LIGHT } from './parse.js?v=2026.12.16-7';
+import { initScreenView, update as updateScreenView } from './screen-view.js?v=2026.12.16-7';
+import { initLightingView, update as updateLightingView, setLightingVisible } from './lighting-view.js?v=2026.12.16-7';
 
 /** Release version: stamped by tools/release.sh into every file URL, and shown in the footer. */
-const RELEASE = '2026.12.16-6';
+const RELEASE = '2026.12.16-7';
 
 const $ = (sel) => document.querySelector(sel);
 
@@ -22,7 +24,7 @@ const state = {
   verdict: 'none',
   kb: null, // protocol wrapper on the configuration interface, when the identity checks pass
   busy: false,
-  busyWhat: '', // 'read' or 'upload'
+  busyWhat: '', // 'read', 'upload' or 'lighting'
   reads: null, // last readAll() result
   lastGood: null, // last readAll() result that passed, kept on screen if a later read fails
   screen: null, // { name, frames: [{ image, ms }] } after an upload this session
@@ -33,7 +35,7 @@ const state = {
 // ------------------------------------------------------------------ startup
 
 initLog($('#log-list'), $('#log-count'));
-log('INFO', 'page loaded (reads settings; writes only when you upload a screen picture)');
+log('INFO', 'page loaded (reads settings; writes only when you upload a screen picture or apply lighting)');
 
 const unsupported = !('hid' in navigator) ? 'This browser can’t talk to USB keyboards. Open this page in Chrome or Edge on a computer.'
   : !window.isSecureContext ? 'This page must be opened over https:// (or http://localhost) to reach the keyboard.'
@@ -41,11 +43,17 @@ const unsupported = !('hid' in navigator) ? 'This browser can’t talk to USB ke
 
 // ------------------------------------------------------------------ views
 
-const VIEWS = { home: 'NOVA75 Configurator', screen: 'Screen · NOVA75 Configurator', details: 'Technical details · NOVA75 Configurator' };
+const VIEWS = {
+  home: 'NOVA75 Configurator',
+  screen: 'Screen · NOVA75 Configurator',
+  lighting: 'Lighting · NOVA75 Configurator',
+  details: 'Technical details · NOVA75 Configurator',
+};
 
 function route() {
-  const view = location.hash.startsWith('#/details') ? 'details' : location.hash.startsWith('#/screen') ? 'screen' : 'home';
+  const view = Object.keys(VIEWS).find((v) => v !== 'home' && location.hash.startsWith(`#/${v}`)) ?? 'home';
   for (const v of Object.keys(VIEWS)) $(`#view-${v}`).hidden = v !== view;
+  setLightingVisible(view === 'lighting');
   $('#link-details').hidden = view === 'details';
   document.title = VIEWS[view];
   window.scrollTo(0, 0);
@@ -195,6 +203,7 @@ function renderAll() {
   renderHome();
   renderDetails();
   updateScreenView();
+  updateLightingView();
 }
 
 // ------------------------------------------------------------------ screen upload hooks
@@ -213,6 +222,31 @@ function screenContext() {
     : '';
   // During an upload the page itself is busy; the Screen page guards against starting a second one.
   return { connected, ready: !reason && !!state.kb && (!state.busy || state.busyWhat === 'upload'), reason, kb: state.kb, lcd };
+}
+
+/** What the Lighting page may do right now, and the lighting the keyboard holds. */
+function lightingContext() {
+  const connected = state.devices.length > 0;
+  const good = state.reads?.ok ? state.reads : state.lastGood;
+  const reason = !connected ? 'Connect the keyboard to change its lighting.'
+    : state.verdict !== 'match' ? 'This keyboard didn’t pass the safety checks, so changes are locked.'
+    : state.busy && state.busyWhat === 'read' ? 'Wait for the keyboard to finish reading its settings.'
+    : state.busy && state.busyWhat === 'upload' ? 'Wait for the screen upload to finish.'
+    : state.busy ? ''
+    : !state.reads ? 'Waiting for the keyboard’s settings to be read.'
+    : !state.reads.ok ? 'Changes unlock once the keyboard’s settings read back correctly. Go back to the keyboard and click Read again.'
+    : '';
+  return { connected, ready: !reason && !!state.kb && !state.busy, reason, kb: state.kb, lighting: good?.sections.lighting?.value };
+}
+
+/** After a lighting change: show what the keyboard read back, and lock changes if it didn't match. */
+function onLightApplied(section, ok, problem) {
+  for (const r of new Set([state.reads, state.lastGood])) {
+    if (r?.sections) r.sections.lighting = section;
+  }
+  if (!ok && state.reads) {
+    state.reads = { ...state.reads, ok: false, problems: [...state.reads.problems, `Lighting: ${problem}`], error: new Error(problem) };
+  }
 }
 
 function setBusy(on, what = '') {
@@ -253,7 +287,7 @@ function renderStatus() {
   const connected = state.devices.length > 0;
   const [st, text] = !connected ? ['idle', 'Not connected']
     : state.verdict !== 'match' ? ['bad', 'Needs attention']
-    : state.busy ? ['busy', state.busyWhat === 'upload' ? 'Uploading to the screen…' : 'Reading settings…']
+    : state.busy ? ['busy', { upload: 'Uploading to the screen…', lighting: 'Changing the lighting…' }[state.busyWhat] ?? 'Reading settings…']
     : state.reads && !state.reads.ok ? ['bad', 'Needs attention']
     : ['ok', 'Connected'];
   $('#status').dataset.state = st;
@@ -303,7 +337,9 @@ function renderHome() {
       bootloader: 'The keyboard is in firmware-update mode. Unplug it, plug it back in, and connect again.',
       'open-failed': 'The keyboard is busy. Close the official AULA software and any other tab using it, then reconnect.',
     }[state.verdict]);
-  } else if (state.busy) caption.textContent = state.busyWhat === 'upload' ? 'Uploading your GIF to the screen…' : 'Reading your keyboard’s settings…';
+  } else if (state.busy) {
+    caption.textContent = { upload: 'Uploading your GIF to the screen…', lighting: 'Changing the lighting…' }[state.busyWhat] ?? 'Reading your keyboard’s settings…';
+  }
   else if (!state.reads) caption.textContent = 'Connected.';
   else if (!state.reads.ok) {
     caption.textContent = L ? lightingSentence(L) : 'Connected.';
@@ -427,8 +463,8 @@ function renderDetails() {
   else {
     const r = state.reads;
     const head = r.ok ? 'Every reply matches the documented format.'
-      : r.error?.busy ? 'Stopped: the keyboard kept answering “busy”. Uploading stays locked until a read passes.'
-      : 'Stopped: a reply did not match the docs. Uploading stays locked.';
+      : r.error?.busy ? 'Stopped: the keyboard kept answering “busy”. Changes stay locked until a read passes.'
+      : 'Stopped: a reply did not match the docs. Changes stay locked until a read passes.';
     rc.append(el('div', head, `notice ${r.ok ? 'ok' : r.error?.busy ? 'warn' : 'bad'}`));
     const rowsData = SECTIONS.map((sec) => {
       const got = r.sections[sec.key];
@@ -598,6 +634,7 @@ function start() {
   $('#btn-clear-log').addEventListener('click', () => { clearLog(); log('INFO', 'log cleared'); });
   setupCopy();
   initScreenView({ context: screenContext, setBusy, onUploaded });
+  initLightingView({ context: lightingContext, setBusy, onApplied: onLightApplied });
   renderAll();
 }
 

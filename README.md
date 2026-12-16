@@ -5,14 +5,14 @@ plain HTML, CSS and JavaScript with no build step and no dependencies.
 
 > Unofficial. Not affiliated with or endorsed by AULA. Use at your own risk.
 
-## Status: version 1, step 3
+## Status: version 1, step 4
 
 | Step | What | State |
 |---|---|---|
 | 1 | Connect over USB, show the device ID and interfaces | done; confirmed on a real NOVA75 (Windows) |
 | 2 | Read the current settings and lighting, and download a backup | done; device info confirmed on a real NOVA75 |
 | 3 | Screen: upload a GIF, cropped to 240 × 135, up to 107 frames | built; to be confirmed on a real NOVA75 |
-| 4 | Lighting: effect, colour, brightness, speed | after the screen |
+| 4 | Lighting: built-in effect, colour, brightness, speed, direction | built; to be confirmed on a real NOVA75 |
 | 5 | Keys, macros and function settings, as in the official driver | later |
 
 Firmware flashing will never be part of this tool.
@@ -50,6 +50,21 @@ picture on the keyboard's 240 × 135 screen:
 The factory animation can't be read from the keyboard, so it can't be backed
 up or put back by this page.
 
+**Lighting** (the *Change lighting* button, or `#/lighting`) sets one of the
+keyboard's 19 built-in effects, or turns the backlight off:
+
+1. Effect: grouped into steady, moving and ones that react to typing. The
+   keyboard picture above shows a rough animated preview (with a Pause
+   button; it starts paused if your system asks for reduced motion).
+2. Colour: rainbow, or one colour from the colour picker or the quick colours.
+3. Brightness and speed, each in the keyboard's six levels (0–5), and the
+   direction for effects that move across the board.
+4. **Apply to keyboard** sends it, then reads the lighting back to check the
+   keyboard stored exactly what was sent. **Use the factory lighting** sets the
+   controls back to the factory look (rainbow Rolling, brightness 5, speed 3).
+
+Per-key colours and real-time lighting are not part of this tool yet.
+
 **Technical details** (top right, or `#/details`) has the safety checks, the
 check result for each read, the USB interfaces, remaps and macros, and the
 packet log with **Copy** and **Save .txt**.
@@ -67,15 +82,25 @@ packet log with **Copy** and **Save .txt**.
   variant, and the app stops in the same way.
 - If the keyboard is in firmware-update (ISP) mode (`0C45:7140` / `0C45:7141`),
   the app doesn't open it at all.
-- The protocol layer refuses any packet except begin (`04 18`), apply
-  (`04 02`) and the six read commands (`04 05`, `04 16`, `04 12`, `04 22`,
+- Outside those two writes, the protocol layer refuses any packet except begin
+  (`04 18`), apply (`04 02`) and the six read commands (`04 05`, `04 16`, `04 12`, `04 22`,
   `04 10`, `04 14`). Every read is closed with `04 02`, even if it fails, so
   the keyboard isn't left in an open transaction.
 - If the keyboard answers begin with `04 18 00 ff` (busy, seen on a real board
   right after a full read), the app waits and asks again up to four times
   (0.25 s, 0.5 s, 1 s, 2 s) before stopping.
-- The only write is the screen upload (`04 72`), which only the upload code
-  can send. Uploading stays locked until the identity checks pass and the last
+- There are two writes, the screen upload and the lighting effect, and each can
+  only be sent from inside its own code. Both stay locked until the identity
+  checks pass and the last read of the settings checked out.
+- The lighting effect is `04 18` → `04 13` (with `01` in byte 8) → one data
+  packet → `04 02` → `04 F0`, as in nova75's `light.rs` (verified there on a
+  NOVA75). The data packet is checked byte by byte first: effect 0–19 only (not
+  the per-key `0x80` mode), levels 0–5, flags 0 or 1, reserved bytes zero and
+  the `AA 55` trailer. If `04 13` isn't acknowledged, no data is sent and the
+  transaction is closed with `04 02`. Afterwards the lighting is read back with
+  `04 12`; if it differs from what was sent, all changes lock until a read
+  passes.
+- The screen upload (`04 72`): uploading stays locked until the identity checks pass and the last
   read of the settings checked out. Before sending, the image is checked
   against the documented format: 1–107 frames, exactly the page count those
   frames need (at most 1,693), and the header layout. More than 107 frames
@@ -150,7 +175,7 @@ script files are mixed can look as if nothing changed. Before each merge, stamp
 a new version:
 
 ```bash
-tools/release.sh 2026.12.16-6
+tools/release.sh 2026.12.16-7
 ```
 
 This adds `?v=<version>` to the stylesheet, the entry script and every module
@@ -163,7 +188,8 @@ minutes old.
 
 Every packet sent (TX) and received (RX), connection events, descriptor
 details and check results are logged. A screen upload logs one line per
-4096-byte page with the keyboard's reply, and the first page's header bytes. Use **Copy** or **Save .txt** to share it.
+4096-byte page with the keyboard's reply, and the first page's header bytes. A
+lighting change logs its packets and the read-back check. Use **Copy** or **Save .txt** to share it.
 The saved text includes your browser's user-agent string.
 
 ## Files
@@ -172,11 +198,13 @@ The saved text includes your browser's user-agent string.
 - `js/app.js`: UI and connection flow
 - `js/identity.js`: expected identity (from DEVICE.md) and the checks
 - `js/hid.js`: interface and report-descriptor summaries (sends nothing)
-- `js/protocol.js`: feature-report transport, 35 ms pacing, framed reads (allow-list), busy retry, screen upload
+- `js/protocol.js`: feature-report transport, 35 ms pacing, framed reads (allow-list), busy retry, screen upload, lighting effect
 - `js/screen.js`: screen format: frame choice, timing, RGB565 buffer and its checks
 - `js/media.js`: opens GIFs and pictures in the browser
 - `js/cropper.js`: the crop editor
 - `js/screen-view.js`: the Screen page
+- `js/lighting.js`: the built-in effects, the lighting packet and its checks
+- `js/lighting-view.js`: the Lighting page and its preview
 - `js/parse.js`: decoders and format checks for each read
 - `js/reads.js`: runs the reads in order and builds the backup file
 - `js/layout.js`, `js/keyboard.js`: the 80-key layout and the keyboard drawing

@@ -3,12 +3,16 @@
 // and crates/nova75/src/lcd.rs.
 //
 // sendFeature() refuses any packet that isn't one of the begin / apply / read commands below.
-// The one write is the screen upload (04 72), which only uploadScreen() can send, after checking
-// the image buffer against the documented format and the 107-frame limit.
+// There are two writes, each only sendable from inside its own method:
+// - the screen upload (04 72), from uploadScreen(), after checking the image buffer against the
+//   documented format and the 107-frame limit;
+// - a built-in lighting effect (04 13 + one data packet + 04 F0), from setLighting(), after
+//   checking the data packet byte by byte (crates/nova75/src/light.rs).
 
-import { log, hex } from './log.js?v=2026.12.16-6';
-import { checkBuffer, PAGE_SIZE } from './screen.js?v=2026.12.16-6';
-import { muteInput } from './hid.js?v=2026.12.16-6';
+import { log, hex } from './log.js?v=2026.12.16-7';
+import { checkBuffer, PAGE_SIZE } from './screen.js?v=2026.12.16-7';
+import { muteInput } from './hid.js?v=2026.12.16-7';
+import { LIGHT_OP, FINALIZE_OP, checkLightPacket } from './lighting.js?v=2026.12.16-7';
 
 /** Delay after every send and every read, from the vendor config (`cmd_delaytime`). */
 export const DELAY_MS = 35;
@@ -41,7 +45,9 @@ const OP_NAME = {
   0x16: 'read function settings',
   0x18: 'begin transaction',
   0x22: 'read per-key colours',
+  0x13: 'lighting effect',
   0x72: 'screen upload header',
+  0xf0: 'finalize',
 };
 
 /** The only commands this version may send. Everything else is refused before it reaches USB. */
@@ -83,7 +89,8 @@ export class Nova75 {
     this.dev = dev;
     this.queue = Promise.resolve();
     this.noted65 = false;
-    this.writeOp = null; // set only inside uploadScreen()
+    this.writeOps = new Set(); // filled only inside uploadScreen() and setLighting()
+    this.lightData = false; // true only while setLighting() sends its data packet
   }
 
   /** Run `fn` with the device to itself: transactions never interleave. */
@@ -95,9 +102,16 @@ export class Nova75 {
 
   async sendFeature(p, what) {
     if (p.length !== 64) throw new ProtocolError(`refusing to send a ${p.length}-byte packet`);
-    if (p[0] !== 0x04 || !(ALLOWED_OPS.has(p[1]) || p[1] === this.writeOp)) {
-      log('ERROR', `blocked: ${hex(p.subarray(0, 2))} is not a read-only command; nothing sent`, { iface: 'cfg' });
-      throw new ProtocolError('blocked a non-read command (this version is read-only)');
+    if (this.lightData) {
+      // The lighting data packet has no 04 header; it is only accepted inside setLighting().
+      const problems = checkLightPacket(p);
+      if (!this.writeOps.has(LIGHT_OP) || problems.length) {
+        log('ERROR', `blocked a lighting packet: ${problems.join('; ') || 'not inside a lighting write'}; nothing sent`, { iface: 'cfg' });
+        throw new ProtocolError('blocked an unexpected lighting packet');
+      }
+    } else if (p[0] !== 0x04 || !(ALLOWED_OPS.has(p[1]) || this.writeOps.has(p[1]))) {
+      log('ERROR', `blocked: ${hex(p.subarray(0, 2))} is not an allowed command here; nothing sent`, { iface: 'cfg' });
+      throw new ProtocolError('blocked a command this page doesn’t send');
     }
     log('TX', `${what} · feature report`, { iface: 'cfg', bytes: p });
     await withTimeout(this.dev.sendFeatureReport(0, p), 'sendFeatureReport');
@@ -218,6 +232,50 @@ export class Nova75 {
   }
 
   /**
+   * Set a built-in lighting effect: 04 18 → 04 13 (byte 8 = 01, ACK) → data packet (no reply)
+   * → 04 02 (ACK) → 04 F0 (no reply), as in nova75's light::send(). Once begun, the transaction is
+   * always closed with 04 02; 04 F0 is only sent when everything before it succeeded.
+   * @param {Uint8Array} packet from buildLightPacket()
+   */
+  setLighting(packet) {
+    return this.exclusive(async () => {
+      const problems = checkLightPacket(packet);
+      if (problems.length) {
+        log('ERROR', `refusing to set lighting: ${problems.join('; ')}`, { iface: 'cfg' });
+        throw new ProtocolError(`refusing to set lighting: ${problems.join('; ')}`);
+      }
+      log('INFO', `── lighting effect: ${hex(packet.subarray(0, 16))} ──`, { iface: 'cfg' });
+      await this.begin();
+      let failure;
+      try {
+        this.writeOps = new Set([LIGHT_OP]);
+        await this.command(command(LIGHT_OP, 0, 0x01), opName(LIGHT_OP));
+        this.lightData = true;
+        await this.sendFeature(packet, 'lighting data');
+        await sleep(DELAY_MS);
+      } catch (err) {
+        failure = err;
+      } finally {
+        this.lightData = false;
+        this.writeOps = new Set();
+      }
+      try {
+        await this.apply();
+      } catch (err) {
+        failure ??= err;
+      }
+      if (failure) throw failure;
+      this.writeOps = new Set([FINALIZE_OP]);
+      try {
+        await this.sendFeature(command(FINALIZE_OP), opName(FINALIZE_OP));
+        await sleep(DELAY_MS);
+      } finally {
+        this.writeOps = new Set();
+      }
+    });
+  }
+
+  /**
    * Upload a screen image: 04 18 → 04 72 (slot 1, page count in bytes 8–9) → one 4096-byte output
    * report per page on the screen interface, each answered by a 64-byte input report (01 5a 02 00)
    * → 04 02. Pages go as output reports (interrupt OUT), never as feature reports: nova75 notes that
@@ -245,11 +303,11 @@ export class Nova75 {
         const header = command(SCREEN_OP, SCREEN_SLOT, 0);
         header[8] = pages & 0xff;
         header[9] = pages >> 8;
-        this.writeOp = SCREEN_OP;
+        this.writeOps = new Set([SCREEN_OP]);
         try {
           await this.command(header, opName(SCREEN_OP));
         } finally {
-          this.writeOp = null;
+          this.writeOps = new Set();
         }
         let inARow = 0;
         for (let i = 0; i < pages; i++) {
@@ -293,6 +351,7 @@ export class Nova75 {
     });
   }
 }
+
 
 /** Collect the screen interface's input reports (page ACKs), muting the general input log meanwhile. */
 function ackQueue(dev) {
