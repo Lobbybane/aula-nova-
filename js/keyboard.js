@@ -1,7 +1,7 @@
 // Draws the NOVA75. Key centres come from the official driver's layout (via nova75), on a grid
 // 16 key-units wide; the screen sits in the top-right corner beside F12.
 
-import { KEYS } from './layout.js?v=2026.12.16-4';
+import { KEYS } from './layout.js?v=2026.12.16-5';
 
 const BOARD_W = 16;
 const ROW_TOP = [0, 1.25, 2.25, 3.25, 4.25, 5.25];
@@ -25,7 +25,8 @@ function capText(label) {
 /**
  * @param {HTMLElement} el container
  * @param {(key) => ({color?: number[], title?: string})} paint per-key colour; no colour = unlit
- * @param {{brightness?: number, screenLabel?: string}} [opts] brightness 0–1 scales the glow
+ * @param {{brightness?: number, screenLabel?: string, screen?: Node}} [opts] brightness 0–1 scales the
+ *   glow; `screen` is shown on the screen in place of the label
  */
 export function renderKeyboard(el, paint, opts = {}) {
   const board = document.createElement('div');
@@ -62,7 +63,8 @@ export function renderKeyboard(el, paint, opts = {}) {
     width: pct(SCREEN.w, BOARD_W), height: pct(SCREEN.h, BOARD_H),
   });
   const label = document.createElement('span');
-  label.textContent = opts.screenLabel ?? 'Screen';
+  if (opts.screen) label.append(opts.screen);
+  else label.textContent = opts.screenLabel ?? 'Screen';
   screen.append(label);
   plate.append(screen);
 

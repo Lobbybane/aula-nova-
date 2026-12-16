@@ -32,25 +32,43 @@ export function log(kind, msg, { iface, bytes } = {}) {
   render(e);
 }
 
+// New entries are drawn once per animation frame, so a long upload (one line per page) stays smooth.
+let queued = [];
+let scheduled = false;
 function render(e) {
   if (!listEl) return;
-  const nearBottom = listEl.scrollHeight - listEl.scrollTop - listEl.clientHeight < 40;
-  const li = document.createElement('li');
-  li.dataset.kind = e.kind;
-  const t = document.createElement('span');
-  t.className = 't';
-  t.textContent = stamp(e.time) + ' ';
-  const k = document.createElement('span');
-  k.className = 'k';
-  k.textContent = e.kind;
-  li.append(t, k, ' ', (e.iface ? `[${e.iface}] ` : '') + e.msg);
-  if (e.bytes) {
-    const b = document.createElement('span');
-    b.className = 'b';
-    b.textContent = hex(e.bytes);
-    li.append(b);
+  queued.push(e);
+  if (!scheduled) {
+    scheduled = true;
+    requestAnimationFrame(flush);
   }
-  listEl.append(li);
+}
+
+function flush() {
+  scheduled = false;
+  const batch = queued;
+  queued = [];
+  const nearBottom = listEl.scrollHeight - listEl.scrollTop - listEl.clientHeight < 40;
+  const frag = document.createDocumentFragment();
+  for (const e of batch) {
+    const li = document.createElement('li');
+    li.dataset.kind = e.kind;
+    const t = document.createElement('span');
+    t.className = 't';
+    t.textContent = stamp(e.time) + ' ';
+    const k = document.createElement('span');
+    k.className = 'k';
+    k.textContent = e.kind;
+    li.append(t, k, ' ', (e.iface ? `[${e.iface}] ` : '') + e.msg);
+    if (e.bytes) {
+      const b = document.createElement('span');
+      b.className = 'b';
+      b.textContent = hex(e.bytes);
+      li.append(b);
+    }
+    frag.append(li);
+  }
+  listEl.append(frag);
   if (nearBottom) listEl.scrollTop = listEl.scrollHeight;
   countEl.textContent = `${entries.length} ${entries.length === 1 ? 'entry' : 'entries'}`;
 }
@@ -72,6 +90,7 @@ export function logText() {
 
 export function clearLog() {
   entries.length = 0;
+  queued = [];
   if (listEl) listEl.replaceChildren();
   if (countEl) countEl.textContent = '0 entries';
 }

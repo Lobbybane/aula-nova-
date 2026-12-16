@@ -1,8 +1,8 @@
 // WebHID helpers: summarise what the browser exposes for each interface of the keyboard.
 // Nothing in this file sends data to the device.
 
-import { log, hex16 } from './log.js?v=2026.12.16-4';
-import { EXPECTED } from './identity.js?v=2026.12.16-4';
+import { log, hex16 } from './log.js?v=2026.12.16-5';
+import { EXPECTED } from './identity.js?v=2026.12.16-5';
 
 /** Size in bytes of one report, from its descriptor items (excludes the report-ID byte). */
 export const reportBytes = (report) =>
@@ -101,6 +101,7 @@ export async function openVendorInterfaces(devs) {
     if (!listening.has(d)) {
       listening.add(d);
       d.addEventListener('inputreport', (e) => {
+        if (muted.has(d)) return; // a screen upload logs its own replies
         const bytes = new Uint8Array(e.data.buffer, e.data.byteOffset, e.data.byteLength);
         log('RX', `input report id ${e.reportId} (${bytes.length} B)`, { iface: tag, bytes });
       });
@@ -110,3 +111,10 @@ export async function openVendorInterfaces(devs) {
 }
 
 const listening = new WeakSet();
+const muted = new WeakSet();
+
+/** Stop the general input-report log for `dev` until the returned function is called. */
+export function muteInput(dev) {
+  muted.add(dev);
+  return () => muted.delete(dev);
+}

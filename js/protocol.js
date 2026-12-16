@@ -1,14 +1,25 @@
 // NOVA75 configuration protocol over WebHID: 64-byte feature reports on interface 3
-// (usage page 0xFF13, no report ID). Ported from codila125/nova75 (MIT), crates/nova75/src/device.rs.
+// (usage page 0xFF13, no report ID). Ported from codila125/nova75 (MIT), crates/nova75/src/device.rs
+// and crates/nova75/src/lcd.rs.
 //
-// Version 1 step 2 is READ-ONLY. sendFeature() refuses any packet that isn't one of the
-// begin / apply / read commands below, so nothing this file sends can change the keyboard.
+// sendFeature() refuses any packet that isn't one of the begin / apply / read commands below.
+// The one write is the screen upload (04 72), which only uploadScreen() can send, after checking
+// the image buffer against the documented format and the 107-frame limit.
 
-import { log, hex } from './log.js?v=2026.12.16-4';
+import { log, hex } from './log.js?v=2026.12.16-5';
+import { checkBuffer, PAGE_SIZE } from './screen.js?v=2026.12.16-5';
+import { muteInput } from './hid.js?v=2026.12.16-5';
 
 /** Delay after every send and every read, from the vendor config (`cmd_delaytime`). */
 export const DELAY_MS = 35;
 const TIMEOUT_MS = 2000;
+/** Waits before asking again when the keyboard answers "busy" (04 18 00 ff). */
+const BUSY_WAITS_MS = [250, 500, 1000, 2000];
+const SCREEN_OP = 0x72;
+const SCREEN_SLOT = 1; // the user image slot (nova75 and the official driver use 1)
+/** nova75 waits 300 ms for each page's ACK; allow more for slower USB stacks. */
+const PAGE_ACK_MS = 1000;
+const MAX_MISSED_IN_A_ROW = 3;
 
 export const OP = {
   APPLY: 0x02,
@@ -30,15 +41,17 @@ const OP_NAME = {
   0x16: 'read function settings',
   0x18: 'begin transaction',
   0x22: 'read per-key colours',
+  0x72: 'screen upload header',
 };
 
 /** The only commands this version may send. Everything else is refused before it reaches USB. */
 const ALLOWED_OPS = new Set(Object.values(OP));
 
 export class ProtocolError extends Error {
-  constructor(message) {
+  constructor(message, { busy = false } = {}) {
     super(message);
     this.name = 'ProtocolError';
+    this.busy = busy;
   }
 }
 
@@ -70,6 +83,7 @@ export class Nova75 {
     this.dev = dev;
     this.queue = Promise.resolve();
     this.noted65 = false;
+    this.writeOp = null; // set only inside uploadScreen()
   }
 
   /** Run `fn` with the device to itself: transactions never interleave. */
@@ -81,7 +95,7 @@ export class Nova75 {
 
   async sendFeature(p, what) {
     if (p.length !== 64) throw new ProtocolError(`refusing to send a ${p.length}-byte packet`);
-    if (p[0] !== 0x04 || !ALLOWED_OPS.has(p[1])) {
+    if (p[0] !== 0x04 || !(ALLOWED_OPS.has(p[1]) || p[1] === this.writeOp)) {
       log('ERROR', `blocked: ${hex(p.subarray(0, 2))} is not a read-only command; nothing sent`, { iface: 'cfg' });
       throw new ProtocolError('blocked a non-read command (this version is read-only)');
     }
@@ -123,7 +137,25 @@ export class Nova75 {
     return reply;
   }
 
-  begin() { return this.command(command(OP.BEGIN), opName(OP.BEGIN)); }
+  /**
+   * Begin a transaction. A reply of 04 18 00 ff means the keyboard is busy (seen on a real board
+   * right after a full read); wait and ask again a few times before giving up.
+   */
+  async begin() {
+    const what = opName(OP.BEGIN);
+    for (let attempt = 0; ; attempt++) {
+      const reply = await this.query(command(OP.BEGIN), what);
+      if (reply[3] === 0x01) return reply;
+      const busy = reply[0] === 0x04 && reply[1] === OP.BEGIN && reply[3] === 0xff;
+      if (!busy) throw new ProtocolError(`no ACK for ${what}: reply starts ${hex(reply.subarray(0, 8))}`);
+      if (attempt >= BUSY_WAITS_MS.length) {
+        throw new ProtocolError(`the keyboard stayed busy (reply ${hex(reply.subarray(0, 4))}) after ${attempt + 1} tries`, { busy: true });
+      }
+      log('WARN', `keyboard is busy (reply ${hex(reply.subarray(0, 4))}); waiting ${BUSY_WAITS_MS[attempt]} ms and asking again`, { iface: 'cfg' });
+      await sleep(BUSY_WAITS_MS[attempt]);
+    }
+  }
+
   apply() { return this.command(command(OP.APPLY), opName(OP.APPLY)); }
 
   /**
@@ -184,4 +216,105 @@ export class Nova75 {
     chunks.forEach((c, i) => out.set(c, i * 64));
     return out;
   }
+
+  /**
+   * Upload a screen image: 04 18 → 04 72 (slot 1, page count in bytes 8–9) → one 4096-byte output
+   * report per page on the screen interface, each answered by a 64-byte input report (01 5a 02 00)
+   * → 04 02. Pages go as output reports (interrupt OUT), never as feature reports: nova75 notes that
+   * SET_REPORT pages crash the firmware. Once begun, the transaction is always closed with 04 02.
+   * @param {HIDDevice} lcd the opened screen interface (usage page 0xFF68)
+   * @param {Uint8Array} buffer from buildBuffer()
+   * @param {(sent: number, total: number) => void} onProgress
+   */
+  uploadScreen(lcd, buffer, onProgress = () => {}) {
+    return this.exclusive(async () => {
+      const problems = checkBuffer(buffer);
+      if (problems.length) {
+        log('ERROR', `refusing to upload: ${problems.join('; ')}`, { iface: 'lcd' });
+        throw new ProtocolError(`refusing to upload: ${problems.join('; ')}`);
+      }
+      if (!lcd?.opened) throw new ProtocolError('the screen interface is not open');
+      const pages = buffer.length / PAGE_SIZE;
+      log('INFO', `── screen upload: ${buffer[0]} frame(s), ${pages} pages of ${PAGE_SIZE} B, slot ${SCREEN_SLOT} ──`, { iface: 'cfg' });
+
+      await this.begin();
+      const acks = ackQueue(lcd);
+      let failure;
+      let missed = 0;
+      try {
+        const header = command(SCREEN_OP, SCREEN_SLOT, 0);
+        header[8] = pages & 0xff;
+        header[9] = pages >> 8;
+        this.writeOp = SCREEN_OP;
+        try {
+          await this.command(header, opName(SCREEN_OP));
+        } finally {
+          this.writeOp = null;
+        }
+        let inARow = 0;
+        for (let i = 0; i < pages; i++) {
+          const page = buffer.subarray(i * PAGE_SIZE, (i + 1) * PAGE_SIZE);
+          const t0 = performance.now();
+          await withTimeout(lcd.sendReport(0, page), 'sendReport');
+          const ack = await acks.next(PAGE_ACK_MS);
+          const ms = Math.round(performance.now() - t0);
+          const where = `page ${i + 1}/${pages}`;
+          if (!ack) {
+            missed++;
+            inARow++;
+            log('WARN', `${where}: sent, but no reply within ${PAGE_ACK_MS} ms`, { iface: 'lcd' });
+            if (inARow >= MAX_MISSED_IN_A_ROW) throw new ProtocolError(`the screen stopped answering after ${where}`);
+          } else {
+            inARow = 0;
+            if (ack[0] !== 0x01 || ack[1] !== 0x5a) {
+              log('ERROR', `${where}: unexpected reply`, { iface: 'lcd', bytes: ack });
+              throw new ProtocolError(`${where}: the reply starts ${hex(ack.subarray(0, 4))}, expected 01 5a`);
+            }
+            const usual = ack[2] === 0x02 && ack.subarray(3).every((b) => b === 0);
+            // One line per page keeps the log readable; the first page also carries the header bytes.
+            log('TX', `${where} · output report ${PAGE_SIZE} B → reply ${hex(ack.subarray(0, 4))}${usual ? '' : ' (unusual, below)'} · ${ms} ms`,
+              { iface: 'lcd', bytes: i === 0 ? page.subarray(0, 256) : usual ? null : ack });
+          }
+          onProgress(i + 1, pages);
+        }
+      } catch (err) {
+        failure = err;
+      } finally {
+        acks.stop();
+      }
+      try {
+        await this.apply();
+      } catch (err) {
+        failure ??= err;
+      }
+      if (failure) throw failure;
+      log('INFO', `screen upload finished: ${pages} pages${missed ? `, ${missed} without a reply` : ''}`, { iface: 'lcd' });
+      return { pages, missed };
+    });
+  }
+}
+
+/** Collect the screen interface's input reports (page ACKs), muting the general input log meanwhile. */
+function ackQueue(dev) {
+  const got = [];
+  let waiter = null;
+  const onReport = (e) => {
+    const bytes = new Uint8Array(e.data.buffer, e.data.byteOffset, e.data.byteLength).slice();
+    if (waiter) { waiter(bytes); waiter = null; } else got.push(bytes);
+  };
+  const unmute = muteInput(dev);
+  dev.addEventListener('inputreport', onReport);
+  return {
+    next(timeout) {
+      if (got.length) return Promise.resolve(got.shift());
+      return new Promise((resolve) => {
+        const timer = setTimeout(() => { waiter = null; resolve(null); }, timeout);
+        waiter = (b) => { clearTimeout(timer); resolve(b); };
+      });
+    },
+    stop() {
+      dev.removeEventListener('inputreport', onReport);
+      unmute();
+    },
+  };
 }
