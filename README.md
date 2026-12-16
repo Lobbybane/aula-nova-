@@ -10,12 +10,22 @@ plain HTML, CSS and JavaScript with no build step and no dependencies.
 | Step | What | State |
 |---|---|---|
 | 1 | Connect over USB, show the device ID and interfaces | done; confirmed on a real NOVA75 (Windows) |
-| 2 | Read the current settings and lighting, and download a backup | **built; read-only** |
+| 2 | Read the current settings and lighting, and download a backup | done; device info confirmed on a real NOVA75 |
 | 3 | Screen: upload a GIF, cropped to 240 × 135, up to 107 frames | next |
 | 4 | Lighting: effect, colour, brightness, speed | after the screen |
 | 5 | Keys, macros and function settings, as in the official driver | later |
 
 Firmware flashing will never be part of this tool.
+
+## Using it
+
+The main screen shows your keyboard. Once you connect, the page reads the
+keyboard's lighting and settings by itself (read-only) and shows them on the
+picture and the cards below it. **Save backup** downloads them as a file.
+
+**Technical details** (top right, or `#/details`) has the safety checks, the
+check result for each read, the USB interfaces, remaps and macros, and the
+packet log with **Copy** and **Save .txt**.
 
 ## Safety rules built in
 
@@ -37,6 +47,11 @@ Firmware flashing will never be part of this tool.
 - Each reply is checked against the documented format, such as trailers, value
   ranges and the VID/PID in the device info. The reads stop at the first reply
   that doesn't match, and writes will stay locked.
+- There is one narrow exception. A keyboard that has never been set up with the
+  official driver holds factory data, which has no `AA 55` trailer (and, for
+  the function settings, starts `00 00` instead of `00 01`). That exact pattern
+  is accepted and noted, and the values are still range-checked. Any other
+  trailer still stops the reads.
 
 ## Use it
 

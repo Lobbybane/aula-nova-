@@ -18,6 +18,20 @@ const TABLE_LEN = 576; // remap and per-key tables
 const isTrailer = (d, at) => d[at] === 0xaa && d[at + 1] === 0x55;
 const flag = (b) => b === 0 || b === 1;
 
+// Data the official driver saves ends in an AA 55 trailer. A keyboard that has never been set up
+// with the driver still holds its factory data, which has no trailer (00 00). That one pattern is
+// accepted, with a note; the values themselves are still checked. Any other trailer is a problem.
+const FACTORY_NOTE = 'factory data (never saved by the official driver): no AA 55 trailer';
+function checkTrailer(d, at, what, problems, warnings) {
+  if (isTrailer(d, at)) return 'saved';
+  if (d[at] === 0 && d[at + 1] === 0) {
+    warnings.push(FACTORY_NOTE);
+    return 'factory';
+  }
+  problems.push(`${what} trailer is ${hex(d.subarray(at, at + 2))}, expected aa 55`);
+  return 'bad';
+}
+
 // ---------------------------------------------------------------- device info (04 05)
 
 export function parseInfo(d) {
@@ -36,8 +50,11 @@ export function parseInfo(d) {
 
 export function parseSettings(p) {
   const problems = [];
-  if (p[0] !== 0x00 || p[1] !== 0x01) problems.push(`settings bytes 0–1 are ${hex(p.subarray(0, 2))}, expected 00 01`);
-  if (!isTrailer(p, 62)) problems.push(`settings trailer is ${hex(p.subarray(62, 64))}, expected aa 55`);
+  const warnings = [];
+  const trailer = checkTrailer(p, 62, 'settings', problems, warnings);
+  // Saved settings start 00 01; factory data starts 00 00. Only accept 00 00 together with no trailer.
+  const headerOk = p[0] === 0x00 && (p[1] === 0x01 || (p[1] === 0x00 && trailer === 'factory'));
+  if (!headerOk) problems.push(`settings bytes 0–1 are ${hex(p.subarray(0, 2))}, expected 00 01`);
   if (p[6] > 3) problems.push(`unknown sleep code ${p[6]}`);
   if (p[8] < 1 || p[8] > 5) problems.push(`key response level ${p[8]} is outside 1–5`);
   for (const [i, name] of [[2, 'Alt+Tab lock'], [3, 'Alt+F4 lock'], [4, 'Win lock'], [5, 'Fn switch']]) {
@@ -51,17 +68,19 @@ export function parseSettings(p) {
     blockAltF4: p[3] === 1,
     blockWin: p[4] === 1,
     fnSwitch: p[5] === 1,
+    factory: trailer === 'factory',
   };
-  return { value, problems, warnings: [] };
+  return { value, problems, warnings };
 }
 
 // ---------------------------------------------------------------- lighting effect (04 12)
 
 export function parseLighting(p) {
   const problems = [];
+  const warnings = [];
   const mode = p[0];
   if (!(mode < EFFECTS.length || mode === USER_LIGHT)) problems.push(`unknown effect id 0x${mode.toString(16)}`);
-  if (!isTrailer(p, 14)) problems.push(`lighting trailer is ${hex(p.subarray(14, 16))}, expected aa 55`);
+  const trailer = checkTrailer(p, 14, 'lighting', problems, warnings);
   if (mode !== 0) {
     if (p[9] > 5) problems.push(`brightness ${p[9]} is outside 0–5`);
     if (mode !== USER_LIGHT) {
@@ -78,15 +97,17 @@ export function parseLighting(p) {
     brightness: p[9],
     speed: p[10],
     direction: p[11],
+    factory: trailer === 'factory',
   };
-  return { value, problems, warnings: [] };
+  return { value, problems, warnings };
 }
 
 // ---------------------------------------------------------------- per-key colours (04 22)
 
 export function parsePerKey(d) {
   const problems = [];
-  if (!isTrailer(d, TABLE_LEN - 2)) problems.push(`per-key table trailer is ${hex(d.subarray(574, 576))}, expected aa 55`);
+  const warnings = [];
+  checkTrailer(d, TABLE_LEN - 2, 'per-key table', problems, warnings);
   const colors = new Map();
   let odd = 0;
   for (let i = 1; i < TABLE_LEN / 4 - 1; i++) {
@@ -97,7 +118,7 @@ export function parsePerKey(d) {
   // Slots that don't carry their own index are ignored by the firmware's format; nova75 treats
   // them as unset. Many would suggest a different layout, so flag that.
   if (odd > 8) problems.push(`${odd} per-key slots hold an unexpected index`);
-  const warnings = odd && odd <= 8 ? [`${odd} per-key slot(s) hold an unexpected index (ignored)`] : [];
+  if (odd && odd <= 8) warnings.push(`${odd} per-key slot(s) hold an unexpected index (ignored)`);
   return { value: { colors }, problems, warnings };
 }
 
@@ -141,7 +162,7 @@ function describeSlot(s) {
 export function parseRemap(d) {
   const problems = [];
   const warnings = [];
-  if (!isTrailer(d, TABLE_LEN - 2)) problems.push(`remap table trailer is ${hex(d.subarray(574, 576))}, expected aa 55`);
+  checkTrailer(d, TABLE_LEN - 2, 'remap table', problems, warnings);
   const remaps = [];
   for (let i = 0; i < TABLE_LEN / 4 - 1; i++) {
     const s = d.subarray(i * 4, i * 4 + 4);

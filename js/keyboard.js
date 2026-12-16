@@ -1,44 +1,81 @@
-// Draws the NOVA75 layout. Key centres come from the official driver's layout (via nova75),
-// on a grid 16 key-units wide and 6.25 rows tall.
+// Draws the NOVA75. Key centres come from the official driver's layout (via nova75), on a grid
+// 16 key-units wide; the screen sits in the top-right corner beside F12.
 
 import { KEYS } from './layout.js';
 
 const BOARD_W = 16;
 const ROW_TOP = [0, 1.25, 2.25, 3.25, 4.25, 5.25];
 const BOARD_H = 6.25;
+const SCREEN = { left: 14, top: 0, w: 1.78, h: 1 }; // 240 × 135 is 16:9
 
-const luminance = ([r, g, b]) => (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
-const css = ([r, g, b]) => `rgb(${r} ${g} ${b})`;
+const pct = (v, of) => `${(v / of) * 100}%`;
+
+// Keycap legends: shifted symbol over the base one, and short names for the nav keys.
+const CAP = {
+  '~`': '~\n`', '_-': '_\n-', '+=': '+\n=', '{[': '{\n[', '}}': '}\n]', '|\\': '|\n\\', ':;': ':\n;', '"\'': '"\n\'',
+  ',<': '<\n,', '.>': '>\n.', '/?': '?\n/', 'page up': 'PgUp', 'page down': 'PgDn', 'del': 'Del', 'end': 'End',
+  'CapsLock': 'Caps Lock', 'Backspace': 'Backspace',
+};
+function capText(label) {
+  if (CAP[label]) return CAP[label];
+  if (/^[!@#$%^&*()]\d$/.test(label)) return `${label[0]}\n${label[1]}`;
+  return label.replace(/_[LR]$/, '');
+}
 
 /**
  * @param {HTMLElement} el container
- * @param {(key) => ({color?: number[], title?: string, marked?: boolean})} paint per-key appearance
+ * @param {(key) => ({color?: number[], title?: string})} paint per-key colour; no colour = unlit
+ * @param {{brightness?: number, screenLabel?: string}} [opts] brightness 0–1 scales the glow
  */
-export function renderKeyboard(el, paint) {
+export function renderKeyboard(el, paint, opts = {}) {
   const board = document.createElement('div');
   board.className = 'kb';
-  board.style.aspectRatio = `${BOARD_W} / ${BOARD_H}`;
+  board.style.setProperty('--glow', String(opts.brightness ?? 1));
+  const plate = document.createElement('div');
+  plate.className = 'kb-plate';
+  plate.style.aspectRatio = `${BOARD_W} / ${BOARD_H}`;
+
   for (const k of KEYS) {
     const look = paint(k) ?? {};
     const key = document.createElement('div');
     key.className = 'kb-key';
     const left = k.x * 15 + 0.5 - k.w / 2;
-    key.style.left = `${(left / BOARD_W) * 100}%`;
-    key.style.top = `${(ROW_TOP[k.row] / BOARD_H) * 100}%`;
-    key.style.width = `${(k.w / BOARD_W) * 100}%`;
-    key.style.height = `${(1 / BOARD_H) * 100}%`;
+    Object.assign(key.style, {
+      left: pct(left, BOARD_W), top: pct(ROW_TOP[k.row], BOARD_H),
+      width: pct(k.w, BOARD_W), height: pct(1, BOARD_H),
+    });
     const cap = document.createElement('span');
-    cap.textContent = k.label === '}}' ? '}]' : k.label.replace(/_[LR]$/, ''); // the vendor file has a typo
+    cap.textContent = capText(k.label);
     key.append(cap);
-    if (look.color) {
-      key.style.setProperty('--key-bg', css(look.color));
-      key.dataset.lit = luminance(look.color) > 0.55 ? 'light' : 'dark';
-    } else {
-      key.dataset.lit = 'off';
+    if (look.color && look.color.some((c) => c > 0)) {
+      key.style.setProperty('--key-rgb', look.color.join(' '));
+      key.dataset.lit = '';
     }
-    if (look.marked) key.dataset.marked = '';
     key.title = look.title ?? k.label;
-    board.append(key);
+    plate.append(key);
   }
+
+  const screen = document.createElement('div');
+  screen.className = 'kb-screen';
+  Object.assign(screen.style, {
+    left: pct(SCREEN.left, BOARD_W), top: pct(SCREEN.top, BOARD_H),
+    width: pct(SCREEN.w, BOARD_W), height: pct(SCREEN.h, BOARD_H),
+  });
+  const label = document.createElement('span');
+  label.textContent = opts.screenLabel ?? 'Screen';
+  screen.append(label);
+  plate.append(screen);
+
+  board.append(plate);
   el.replaceChildren(board);
+}
+
+/** Rainbow colour for a key, by its position from left to right. */
+export function rainbowAt(x) {
+  const h = x * 300;
+  const f = (n) => {
+    const k = (n + h / 60) % 6;
+    return Math.round(255 * (1 - Math.max(0, Math.min(k, 4 - k, 1))));
+  };
+  return [f(5), f(3), f(1)];
 }
