@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>NOVA75 Configurator</title>
-  <link rel="stylesheet" href="style.css?v=2026.12.16-8">
-  <script type="module" src="js/app.js?v=2026.12.16-8"></script>
+  <link rel="stylesheet" href="style.css?v=2026.12.16-9">
+  <script type="module" src="js/app.js?v=2026.12.16-9"></script>
 </head>
 <body>
   <header class="bar">
@@ -54,11 +54,22 @@
         <a href="#/lighting" class="button primary">Change lighting</a>
       </article>
 
+      <article class="card feature" id="card-keys">
+        <div class="feature-head">
+          <h2>Keys and macros</h2>
+          <span class="tag new">New</span>
+        </div>
+        <dl id="keys-summary" class="facts"><dt>Keys</dt><dd class="muted">Connect to see</dd></dl>
+        <a href="#/keys" class="button primary">Change keys</a>
+      </article>
+
       <article class="card feature" id="card-settings">
         <div class="feature-head">
-          <h2>Keyboard</h2>
+          <h2>Keyboard settings</h2>
+          <span class="tag new">New</span>
         </div>
         <dl id="settings-summary" class="facts"><dt>Settings</dt><dd class="muted">Connect to see</dd></dl>
+        <a href="#/settings" class="button primary">Change settings</a>
       </article>
 
       <article class="card feature" id="card-backup">
@@ -291,6 +302,157 @@
     </div>
   </main>
 
+  <!-- ================================================================== keys and macros -->
+  <main id="view-keys" hidden>
+    <div class="details-head">
+      <a href="#/" class="back">← Back to keyboard</a>
+      <h1>Keys and macros</h1>
+      <p class="muted">Change what a key does, on its own or with Fn held, and make macros that type or press shortcuts for you.</p>
+    </div>
+
+    <div class="light-grid">
+      <section class="card light-preview" aria-labelledby="h-kb-keys">
+        <div class="step-head">
+          <h2 id="h-kb-keys">Pick a key</h2>
+          <fieldset class="segmented">
+            <legend class="visually-hidden">Layer</legend>
+            <label><input type="radio" name="layer" value="normal" checked> On its own</label>
+            <label><input type="radio" name="layer" value="fn"> With Fn held</label>
+          </fieldset>
+        </div>
+        <div id="kb-keys" class="stage-kb kb-pick"></div>
+        <p class="hint">Changed keys are highlighted; a dashed outline means not saved yet.</p>
+        <p id="fn-note" class="notice" hidden>The keyboard can’t report its Fn-layer keys, so this shows what you last saved from this browser. Saving replaces every Fn-layer change, including any made with other software.</p>
+      </section>
+
+      <div class="steps">
+        <section class="card step" aria-labelledby="h-key">
+          <h2 id="h-key">Choose a key</h2>
+          <p id="key-hint" class="hint">Click a key on the keyboard picture.</p>
+          <p id="key-locked" class="hint" hidden>Fn can’t be changed here: it’s how you reach the Fn layer.</p>
+          <div id="key-edit" hidden>
+            <fieldset class="choices">
+              <legend>When pressed, it should</legend>
+              <label><input type="radio" name="action" value="default"> <span><strong>Do its normal job</strong></span></label>
+              <label><input type="radio" name="action" value="key"> <span><strong>Act as another key or shortcut</strong></span></label>
+              <div id="act-key" class="act" hidden>
+                <label class="field">Key <select id="act-hid"></select></label>
+                <div id="act-mods" class="mods" role="group" aria-label="Hold with it"></div>
+              </div>
+              <label><input type="radio" name="action" value="media"> <span><strong>Control music or volume</strong></span></label>
+              <div id="act-media" class="act" hidden>
+                <label class="field">Control <select id="act-media-sel"></select></label>
+              </div>
+              <label><input type="radio" name="action" value="macro"> <span><strong>Run a macro</strong><span id="macro-none" class="hint">Make and save a macro below first.</span></span></label>
+              <div id="act-macro" class="act" hidden>
+                <label class="field">Macro <select id="act-macro-sel"></select></label>
+                <label class="field">Times <input type="number" id="act-loops" min="1" max="9" step="1" value="1"></label>
+              </div>
+            </fieldset>
+            <p id="act-kept" class="hint" hidden></p>
+          </div>
+        </section>
+
+        <section class="card step" aria-labelledby="h-key-changes">
+          <h2 id="h-key-changes">Changed keys</h2>
+          <ul id="remap-list" class="change-list"></ul>
+          <p id="remap-empty" class="muted"></p>
+          <p><span id="keys-state" class="muted"></span></p>
+          <div class="row">
+            <button type="button" id="btn-save-keys" class="primary big" disabled>Save keys</button>
+            <button type="button" id="btn-keys-undo" class="ghost" hidden>Undo my changes</button>
+            <button type="button" id="btn-keys-clear" class="ghost">Set every key back to normal</button>
+          </div>
+          <p id="keys-blocked" class="hint"></p>
+          <div id="keys-status" role="status"></div>
+        </section>
+
+        <section class="card step" aria-labelledby="h-macros">
+          <h2 id="h-macros">Macros</h2>
+          <p class="hint">A macro types text or presses shortcuts for you. Save it, then give it to a key above.</p>
+          <ul id="macro-list" class="change-list"></ul>
+          <p id="macro-empty" class="muted">No macros yet.</p>
+          <button type="button" id="btn-macro-new">New macro</button>
+          <div id="macro-editor" class="macro-editor" hidden>
+            <h3 id="macro-title">Macro</h3>
+            <ol id="step-list" class="step-list"></ol>
+            <div id="step-add" class="row" role="group" aria-label="Add a step">
+              <button type="button" data-add="text">+ Type text</button>
+              <button type="button" data-add="keys">+ Press keys</button>
+              <button type="button" data-add="wait">+ Pause</button>
+            </div>
+            <p id="macro-error" class="hint" role="status"></p>
+            <div class="row">
+              <button type="button" id="btn-macro-keep" class="primary">Keep this macro</button>
+              <button type="button" id="btn-macro-cancel" class="ghost">Cancel</button>
+            </div>
+          </div>
+          <p id="macro-size" class="hint"></p>
+          <p><span id="macros-state" class="muted"></span></p>
+          <div class="row">
+            <button type="button" id="btn-save-macros" class="primary big" disabled>Save macros</button>
+            <button type="button" id="btn-macros-undo" class="ghost" hidden>Undo my changes</button>
+          </div>
+          <p id="macros-blocked" class="hint"></p>
+          <div id="macros-status" role="status"></div>
+          <p class="hint">Text is typed as on a US English keyboard layout.</p>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <!-- ================================================================== keyboard settings -->
+  <main id="view-settings" hidden>
+    <div class="details-head">
+      <a href="#/" class="back">← Back to keyboard</a>
+      <h1>Keyboard settings</h1>
+      <p class="muted">The screen clock, sleep timer, key response and key locks.</p>
+    </div>
+
+    <div class="steps narrow">
+      <section class="card step" aria-labelledby="h-clock">
+        <h2 id="h-clock">Screen clock</h2>
+        <p>Set the clock on the keyboard’s screen to this computer’s time: <strong id="clock-now"></strong>. The keyboard shows 24-hour time.</p>
+        <div class="row">
+          <button type="button" id="btn-clock" class="primary" disabled>Set the clock</button>
+        </div>
+        <p id="clock-blocked" class="hint"></p>
+        <div id="clock-status" role="status"></div>
+      </section>
+
+      <section class="card step" aria-labelledby="h-functions">
+        <h2 id="h-functions">Settings</h2>
+        <fieldset class="segmented">
+          <legend>Sleep after</legend>
+          <label><input type="radio" name="sleep" value="0"> Never</label>
+          <label><input type="radio" name="sleep" value="1"> 1 minute</label>
+          <label><input type="radio" name="sleep" value="2"> 5 minutes</label>
+          <label><input type="radio" name="sleep" value="3"> 30 minutes</label>
+        </fieldset>
+        <p class="hint">How long the keyboard waits before sleeping when it runs on its battery.</p>
+        <div class="sliders">
+          <label for="response">Key response</label>
+          <input type="range" id="response" min="1" max="5" step="1" value="2">
+          <output id="response-out" for="response">2</output>
+        </div>
+        <p class="hint">1 is the fastest. Choose a higher level if a key sometimes types twice.</p>
+        <div class="checks-list">
+          <label><input type="checkbox" id="lock-win"> <span><strong>Lock the Windows key</strong><span class="hint">So it can’t open the Start menu by accident, for example in games.</span></span></label>
+          <label><input type="checkbox" id="lock-alt-tab"> <span><strong>Block Alt+Tab</strong></span></label>
+          <label><input type="checkbox" id="lock-alt-f4"> <span><strong>Block Alt+F4</strong></span></label>
+        </div>
+        <p class="notice warn">Nobody has confirmed yet that the sleep timer and the key locks take effect on a NOVA75. After saving, check that they work as you expect, and tell me if they don’t.</p>
+        <p><span id="settings-state" class="muted"></span></p>
+        <div class="row">
+          <button type="button" id="btn-save-settings" class="primary big" disabled>Save settings</button>
+          <button type="button" id="btn-settings-undo" class="ghost" hidden>Undo my changes</button>
+        </div>
+        <p id="settings-blocked" class="hint"></p>
+        <div id="settings-status" role="status"></div>
+      </section>
+    </div>
+  </main>
+
   <dialog id="confirm-upload" aria-labelledby="confirm-title">
     <h1 id="confirm-title">Replace the screen picture?</h1>
     <p id="confirm-text"></p>
@@ -313,7 +475,7 @@
         <section class="card" aria-labelledby="h-verdict">
           <h2 id="h-verdict">Safety check</h2>
           <div id="verdict" class="notice">Not connected.</div>
-          <p class="hint">This page only changes the keyboard when you upload a screen picture or apply lighting, and only after these checks pass. Firmware flashing is not part of this tool.</p>
+          <p class="hint">This page only changes the keyboard when you save a change (screen picture, lighting, keys, macros, settings or the clock), and only after these checks pass. Firmware flashing is not part of this tool.</p>
         </section>
 
         <section class="card" aria-labelledby="h-reads">

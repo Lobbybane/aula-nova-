@@ -1,7 +1,7 @@
 // Draws the NOVA75. Key centres come from the official driver's layout (via nova75), on a grid
 // 16 key-units wide; the screen sits in the top-right corner beside F12.
 
-import { KEYS, KEY_BY_INDEX } from './layout.js?v=2026.12.16-8';
+import { KEYS, KEY_BY_INDEX } from './layout.js?v=2026.12.16-9';
 
 const BOARD_W = 16;
 const ROW_TOP = [0, 1.25, 2.25, 3.25, 4.25, 5.25];
@@ -25,8 +25,9 @@ function capText(label) {
 /**
  * @param {HTMLElement} el container
  * @param {(key) => ({color?: number[], title?: string})} paint per-key colour; no colour = unlit
- * @param {{brightness?: number, screenLabel?: string, screen?: Node}} [opts] brightness 0–1 scales the
- *   glow; `screen` is shown on the screen in place of the label
+ * @param {{brightness?: number, screenLabel?: string, screen?: Node, buttons?: boolean}} [opts] brightness
+ *   0–1 scales the glow; `screen` is shown on the screen in place of the label; `buttons` makes each
+ *   key a button (for pages where you pick a key)
  */
 export function renderKeyboard(el, paint, opts = {}) {
   const board = document.createElement('div');
@@ -38,7 +39,8 @@ export function renderKeyboard(el, paint, opts = {}) {
 
   for (const k of KEYS) {
     const look = paint(k) ?? {};
-    const key = document.createElement('div');
+    const key = document.createElement(opts.buttons ? 'button' : 'div');
+    if (opts.buttons) key.type = 'button';
     key.className = 'kb-key';
     key.dataset.index = String(k.index);
     const left = k.x * 15 + 0.5 - k.w / 2;

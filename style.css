@@ -83,7 +83,7 @@ button.ghost:hover:not(:disabled) { border-color: var(--line); }
 body > .notice { margin: 1rem clamp(1rem, 3vw, 2rem) 0; }
 
 /* ------------------------------------------------------------------ home */
-#view-home, #view-details, #view-screen, #view-lighting { flex: 1; inline-size: 100%; max-inline-size: 78rem; margin-inline: auto; padding: clamp(1rem, 3vw, 2rem); }
+#view-home, #view-details, #view-screen, #view-lighting, #view-keys, #view-settings { flex: 1; inline-size: 100%; max-inline-size: 78rem; margin-inline: auto; padding: clamp(1rem, 3vw, 2rem); }
 .stage {
   display: grid; justify-items: center; gap: 1rem; padding: clamp(1.25rem, 4vw, 2.75rem) clamp(.75rem, 3vw, 2.5rem);
   border-radius: 20px; background: radial-gradient(120% 90% at 50% 0%, light-dark(#e9eafc, #1b1d33), transparent 70%), var(--surface);
@@ -186,6 +186,7 @@ body > .notice { margin: 1rem clamp(1rem, 3vw, 2rem) 0; }
 .choices label > span { display: grid; }
 .choices input { margin-block-start: .3rem; }
 .field { display: flex; align-items: center; gap: .75rem; flex-wrap: wrap; }
+input[type="text"], input[type="number"] { font: inherit; min-block-size: 2.4rem; padding: .35rem .6rem; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); color: var(--fg); }
 select { font: inherit; min-block-size: 2.4rem; padding: .35rem .6rem; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); color: var(--fg); }
 .step-head { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
 .sliders { display: grid; grid-template-columns: max-content minmax(6rem, 1fr) minmax(4.5rem, max-content); gap: .55rem .9rem; align-items: center; }
@@ -299,6 +300,32 @@ table.checks, table.plain { inline-size: 100%; border-collapse: collapse; font-s
   background: var(--c); border: 2px solid var(--surface); box-shadow: 0 0 0 1px var(--line);
 }
 .preset[aria-pressed="true"] { background: var(--c); border-color: var(--surface); box-shadow: 0 0 0 2px var(--accent); }
+
+/* ------------------------------------------------------------------ keys and settings pages */
+.steps.narrow { max-inline-size: 48rem; }
+button.kb-key { all: unset; position: absolute; box-sizing: border-box; padding: clamp(1px, .25vw, 3px); cursor: pointer; }
+button.kb-key:disabled { cursor: default; }
+button.kb-key:focus-visible { outline: none; }
+button.kb-key:focus-visible span { outline: 2px solid #fff; outline-offset: 1px; }
+button.kb-key:hover:not(:disabled) span { color: #fff; }
+button.kb-key[aria-pressed="true"] span { outline: 2px solid var(--accent); outline-offset: 1px; }
+.kb-pick .kb-key[data-unsaved] span::after { content: ""; position: absolute; inset: 2px; border: 1px dashed rgb(255 255 255 / .9); border-radius: inherit; pointer-events: none; }
+.kb-pick .kb-key span { position: relative; }
+.change-list { list-style: none; margin: 0; padding: 0; display: grid; gap: .35rem; }
+.change-list li { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .6rem; padding: .35rem .6rem; border: 1px solid var(--line); border-radius: 10px; }
+.change-list li > button { margin-inline-start: auto; }
+.act { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; margin: 0 0 .4rem 1.9rem; }
+.act .field { display: inline-flex; align-items: center; gap: .45rem; }
+.act input[type="number"], .step-row input[type="number"] { inline-size: 5.5rem; }
+.mods { display: inline-flex; flex-wrap: wrap; gap: .25rem .75rem; }
+.mods label { display: inline-flex; align-items: center; gap: .3rem; }
+.macro-editor { display: grid; gap: .6rem; padding: .9rem; border: 1px solid var(--accent); border-radius: 12px; }
+.macro-editor h3 { margin: 0; font-size: 1rem; }
+.step-list { margin: 0; padding-inline-start: 1.4rem; display: grid; gap: .45rem; }
+.step-row { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .6rem; }
+.step-row input[type="text"] { flex: 1 1 12rem; min-inline-size: 0; }
+.step-row > button { margin-inline-start: auto; }
+.step-kind { min-inline-size: 3.2rem; color: var(--muted); }
 
 @media (prefers-reduced-motion: reduce) {
   .chip[data-state="busy"] .dot { animation: none; }
