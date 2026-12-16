@@ -1,14 +1,17 @@
 // NOVA75 Configurator. Home view: the keyboard and plain-language cards. Details view
 // (#/details): safety checks, raw readings and the packet log. This version never writes.
 
-import { initLog, log, logText, clearLog, hex16 } from './log.js';
-import { describe, logDescription, openVendorInterfaces, collectionText, roleOf, ROLE_LABEL } from './hid.js';
-import { EXPECTED, evaluate } from './identity.js';
-import { Nova75 } from './protocol.js';
-import { readAll, buildBackup, SECTIONS } from './reads.js';
-import { renderKeyboard, rainbowAt } from './keyboard.js';
-import { KEY_BY_INDEX, keyName } from './layout.js';
-import { USER_LIGHT } from './parse.js';
+import { initLog, log, logText, clearLog, hex16 } from './log.js?v=2026.12.16-4';
+import { describe, logDescription, openVendorInterfaces, collectionText, roleOf, ROLE_LABEL } from './hid.js?v=2026.12.16-4';
+import { EXPECTED, evaluate } from './identity.js?v=2026.12.16-4';
+import { Nova75 } from './protocol.js?v=2026.12.16-4';
+import { readAll, buildBackup, SECTIONS } from './reads.js?v=2026.12.16-4';
+import { renderKeyboard, rainbowAt } from './keyboard.js?v=2026.12.16-4';
+import { KEY_BY_INDEX, keyName } from './layout.js?v=2026.12.16-4';
+import { USER_LIGHT } from './parse.js?v=2026.12.16-4';
+
+/** Release version: stamped by tools/release.sh into every file URL, and shown in the footer. */
+const RELEASE = '2026.12.16-4';
 
 const $ = (sel) => document.querySelector(sel);
 
@@ -484,6 +487,8 @@ function download(blob, name) {
 // ------------------------------------------------------------------ start (last, so every helper above is defined)
 
 function start() {
+  $('#release').textContent = `Version ${RELEASE}`;
+  log('INFO', `release ${RELEASE}`);
   window.addEventListener('hashchange', route);
   route();
 

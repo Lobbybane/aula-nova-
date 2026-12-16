@@ -103,6 +103,22 @@ it holds the raw bytes (one hex line per 64-byte packet) and the decoded
 values. The keyboard can't report the Fn-layer remaps or the screen animation,
 so the file doesn't include them.
 
+## Releasing (avoiding stale pages)
+
+GitHub Pages lets browsers keep files for 10 minutes. A page whose old and new
+script files are mixed can look as if nothing changed. Before each merge, stamp
+a new version:
+
+```bash
+tools/release.sh 2026.12.16-4
+```
+
+This adds `?v=<version>` to the stylesheet, the entry script and every module
+import, so a new release always loads fresh files. The version is shown in the
+page footer, so you can check which one the browser has. If the footer still
+shows the old version, press Ctrl+Shift+R. The page itself can be up to 10
+minutes old.
+
 ## Log panel
 
 Every packet sent (TX) and received (RX), connection events, descriptor
@@ -119,6 +135,7 @@ The saved text includes your browser's user-agent string.
 - `js/parse.js`: decoders and format checks for each read
 - `js/reads.js`: runs the reads in order and builds the backup file
 - `js/layout.js`, `js/keyboard.js`: the 80-key layout and the keyboard drawing
+- `tools/release.sh`: stamps the release version into every file URL
 - `js/log.js`: the packet log
 
 ## Credits
