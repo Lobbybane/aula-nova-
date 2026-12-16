@@ -5,13 +5,13 @@ plain HTML, CSS and JavaScript with no build step and no dependencies.
 
 > Unofficial. Not affiliated with or endorsed by AULA. Use at your own risk.
 
-## Status: version 1, step 2
+## Status: version 1, step 3
 
 | Step | What | State |
 |---|---|---|
 | 1 | Connect over USB, show the device ID and interfaces | done; confirmed on a real NOVA75 (Windows) |
 | 2 | Read the current settings and lighting, and download a backup | done; device info confirmed on a real NOVA75 |
-| 3 | Screen: upload a GIF, cropped to 240 × 135, up to 107 frames | next |
+| 3 | Screen: upload a GIF, cropped to 240 × 135, up to 107 frames | built; to be confirmed on a real NOVA75 |
 | 4 | Lighting: effect, colour, brightness, speed | after the screen |
 | 5 | Keys, macros and function settings, as in the official driver | later |
 
@@ -22,6 +22,26 @@ Firmware flashing will never be part of this tool.
 The main screen shows your keyboard. Once you connect, the page reads the
 keyboard's lighting and settings by itself (read-only) and shows them on the
 picture and the cards below it. **Save backup** downloads them as a file.
+
+**Screen** (the *Upload a GIF* button, or `#/screen`) puts your own GIF or
+picture on the keyboard's 240 × 135 screen:
+
+1. Choose or drop a GIF, PNG, JPEG or WebP file. It is decoded in the browser
+   (WebCodecs `ImageDecoder`), so the file never leaves your computer.
+2. Crop it: drag to move it and scroll or use the slider to zoom. The bright
+   box is exactly the 240 × 135 screen, and it is always filled. The preview
+   beside it plays at the real speed, in the screen's 16-bit colour.
+3. GIFs longer than 107 frames are trimmed, either to 107 frames spread across
+   the whole animation (the default; one loop keeps its length) or to the
+   first 107. You can also slow it down or speed it up. Frame times are kept
+   within the official driver's 30–500 ms.
+4. **Upload to keyboard** asks for confirmation, then sends it. A full-length
+   GIF is 1,693 blocks of 4 KB. After the upload the keyboard saves it, showing
+   a progress bar on its screen. If your picture doesn't appear, switch the
+   screen to its custom picture with the knob or the screen's menu.
+
+The factory animation can't be read from the keyboard, so it can't be backed
+up or put back by this page.
 
 **Technical details** (top right, or `#/details`) has the safety checks, the
 check result for each read, the USB interfaces, remaps and macros, and the
@@ -40,10 +60,23 @@ packet log with **Copy** and **Save .txt**.
   variant, and the app stops in the same way.
 - If the keyboard is in firmware-update (ISP) mode (`0C45:7140` / `0C45:7141`),
   the app doesn't open it at all.
-- This version can't change the keyboard. The protocol layer refuses any packet
-  except begin (`04 18`), apply (`04 02`) and the six read commands (`04 05`,
-  `04 16`, `04 12`, `04 22`, `04 10`, `04 14`). Every read is closed with
-  `04 02`, even if it fails, so the keyboard isn't left in an open transaction.
+- The protocol layer refuses any packet except begin (`04 18`), apply
+  (`04 02`) and the six read commands (`04 05`, `04 16`, `04 12`, `04 22`,
+  `04 10`, `04 14`). Every read is closed with `04 02`, even if it fails, so
+  the keyboard isn't left in an open transaction.
+- If the keyboard answers begin with `04 18 00 ff` (busy, seen on a real board
+  right after a full read), the app waits and asks again up to four times
+  (0.25 s, 0.5 s, 1 s, 2 s) before stopping.
+- The only write is the screen upload (`04 72`), which only the upload code
+  can send. Uploading stays locked until the identity checks pass and the last
+  read of the settings checked out. Before sending, the image is checked
+  against the documented format: 1–107 frames, exactly the page count those
+  frames need (at most 1,693), and the header layout. More than 107 frames
+  would overwrite other data in the keyboard's flash, because the firmware
+  doesn't check. Pages go as 4096-byte output reports on the screen interface,
+  never as feature reports (nova75 notes those crash the firmware). Each page
+  must be answered with `01 5a …`; any other reply, or three pages in a row
+  with no reply, stops the upload, and `04 02` is still sent to close it.
 - Each reply is checked against the documented format, such as trailers, value
   ranges and the VID/PID in the device info. The reads stop at the first reply
   that doesn't match, and writes will stay locked.
@@ -110,7 +143,7 @@ script files are mixed can look as if nothing changed. Before each merge, stamp
 a new version:
 
 ```bash
-tools/release.sh 2026.12.16-4
+tools/release.sh 2026.12.16-5
 ```
 
 This adds `?v=<version>` to the stylesheet, the entry script and every module
@@ -122,7 +155,8 @@ minutes old.
 ## Log panel
 
 Every packet sent (TX) and received (RX), connection events, descriptor
-details and check results are logged. Use **Copy** or **Save .txt** to share it.
+details and check results are logged. A screen upload logs one line per
+4096-byte page with the keyboard's reply, and the first page's header bytes. Use **Copy** or **Save .txt** to share it.
 The saved text includes your browser's user-agent string.
 
 ## Files
@@ -131,7 +165,11 @@ The saved text includes your browser's user-agent string.
 - `js/app.js`: UI and connection flow
 - `js/identity.js`: expected identity (from DEVICE.md) and the checks
 - `js/hid.js`: interface and report-descriptor summaries (sends nothing)
-- `js/protocol.js`: feature-report transport, 35 ms pacing, framed reads (read-only allow-list)
+- `js/protocol.js`: feature-report transport, 35 ms pacing, framed reads (allow-list), busy retry, screen upload
+- `js/screen.js`: screen format: frame choice, timing, RGB565 buffer and its checks
+- `js/media.js`: opens GIFs and pictures in the browser
+- `js/cropper.js`: the crop editor
+- `js/screen-view.js`: the Screen page
 - `js/parse.js`: decoders and format checks for each read
 - `js/reads.js`: runs the reads in order and builds the backup file
 - `js/layout.js`, `js/keyboard.js`: the 80-key layout and the keyboard drawing

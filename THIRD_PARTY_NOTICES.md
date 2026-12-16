@@ -7,7 +7,8 @@ https://github.com/codila125/nova75
 The NOVA75 protocol constants, device identity, interface layout and command
 sequences used by this app come from nova75's `docs/PROTOCOL.md`,
 `docs/DEVICE.md` and `docs/FIRMWARE.md`. The read and write sequences are
-ported from its Rust crate (`crates/nova75/src`) to JavaScript. The key layout
+ported from its Rust crate (`crates/nova75/src`) to JavaScript, including the
+screen upload and image format from `lcd.rs`. The key layout
 in `js/layout.js` is converted from its `crates/nova75/data/layout.json`.
 
 MIT License
