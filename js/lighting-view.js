@@ -2,13 +2,13 @@
 // speed and direction, preview it, and apply it. Applying sends one lighting packet
 // (Nova75.setLighting) and then reads the lighting back to check the keyboard stored it.
 
-import { log, hex } from './log.js?v=2026.12.16-7';
-import { OP } from './protocol.js?v=2026.12.16-7';
-import { parseLighting } from './parse.js?v=2026.12.16-7';
-import { renderKeyboard, repaintKeyboard } from './keyboard.js?v=2026.12.16-7';
+import { log, hex } from './log.js?v=2026.12.16-8';
+import { OP } from './protocol.js?v=2026.12.16-8';
+import { parseLighting } from './parse.js?v=2026.12.16-8';
+import { renderKeyboard, repaintKeyboard } from './keyboard.js?v=2026.12.16-8';
 import {
   EFFECT_INFO, GROUPS, FACTORY, MAX_LEVEL, buildLightPacket, sameLightPacket, settingFrom, sameSetting,
-} from './lighting.js?v=2026.12.16-7';
+} from './lighting.js?v=2026.12.16-8';
 
 const $ = (sel) => document.querySelector(sel);
 const $$ = (sel) => [...document.querySelectorAll(sel)];

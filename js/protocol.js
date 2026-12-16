@@ -9,10 +9,10 @@
 // - a built-in lighting effect (04 13 + one data packet + 04 F0), from setLighting(), after
 //   checking the data packet byte by byte (crates/nova75/src/light.rs).
 
-import { log, hex } from './log.js?v=2026.12.16-7';
-import { checkBuffer, PAGE_SIZE } from './screen.js?v=2026.12.16-7';
-import { muteInput } from './hid.js?v=2026.12.16-7';
-import { LIGHT_OP, FINALIZE_OP, checkLightPacket } from './lighting.js?v=2026.12.16-7';
+import { log, hex } from './log.js?v=2026.12.16-8';
+import { checkBuffer, PAGE_SIZE } from './screen.js?v=2026.12.16-8';
+import { muteInput } from './hid.js?v=2026.12.16-8';
+import { LIGHT_OP, FINALIZE_OP, checkLightPacket } from './lighting.js?v=2026.12.16-8';
 
 /** Delay after every send and every read, from the vendor config (`cmd_delaytime`). */
 export const DELAY_MS = 35;

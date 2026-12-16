@@ -3,19 +3,19 @@
 // raw readings and the packet log. The only writes are the screen upload and the lighting effect,
 // and only once the identity checks and reads have passed.
 
-import { initLog, log, logText, clearLog, hex16 } from './log.js?v=2026.12.16-7';
-import { describe, logDescription, openVendorInterfaces, collectionText, roleOf, ROLE_LABEL } from './hid.js?v=2026.12.16-7';
-import { EXPECTED, evaluate } from './identity.js?v=2026.12.16-7';
-import { Nova75 } from './protocol.js?v=2026.12.16-7';
-import { readAll, buildBackup, SECTIONS } from './reads.js?v=2026.12.16-7';
-import { renderKeyboard, rainbowAt } from './keyboard.js?v=2026.12.16-7';
-import { KEY_BY_INDEX, keyName } from './layout.js?v=2026.12.16-7';
-import { USER_LIGHT } from './parse.js?v=2026.12.16-7';
-import { initScreenView, update as updateScreenView } from './screen-view.js?v=2026.12.16-7';
-import { initLightingView, update as updateLightingView, setLightingVisible } from './lighting-view.js?v=2026.12.16-7';
+import { initLog, log, logText, clearLog, hex16 } from './log.js?v=2026.12.16-8';
+import { describe, logDescription, openVendorInterfaces, collectionText, roleOf, ROLE_LABEL } from './hid.js?v=2026.12.16-8';
+import { EXPECTED, evaluate } from './identity.js?v=2026.12.16-8';
+import { Nova75 } from './protocol.js?v=2026.12.16-8';
+import { readAll, buildBackup, SECTIONS } from './reads.js?v=2026.12.16-8';
+import { renderKeyboard, rainbowAt } from './keyboard.js?v=2026.12.16-8';
+import { KEY_BY_INDEX, keyName } from './layout.js?v=2026.12.16-8';
+import { USER_LIGHT } from './parse.js?v=2026.12.16-8';
+import { initScreenView, update as updateScreenView } from './screen-view.js?v=2026.12.16-8';
+import { initLightingView, update as updateLightingView, setLightingVisible } from './lighting-view.js?v=2026.12.16-8';
 
 /** Release version: stamped by tools/release.sh into every file URL, and shown in the footer. */
-const RELEASE = '2026.12.16-7';
+const RELEASE = '2026.12.16-8';
 
 const $ = (sel) => document.querySelector(sel);
 

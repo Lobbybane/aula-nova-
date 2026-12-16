@@ -47,6 +47,12 @@ picture on the keyboard's 240 × 135 screen:
    a progress bar on its screen. If your picture doesn't appear, switch the
    screen to its custom picture with the knob or the screen's menu.
 
+**Use a timing test instead** (step 1) loads a made-up animation, the numbers
+1 to 20 at 125 ms each, to check that the keyboard plays at the speed the page
+shows under *One loop*: about 2.4 s at 1× and 10 s at ¼×. The page sends each
+frame's time as one byte in 20 ms steps (as nova75 and f108-pro document), but
+that hasn't been confirmed on a NOVA75's screen yet.
+
 The factory animation can't be read from the keyboard, so it can't be backed
 up or put back by this page.
 
@@ -175,7 +181,7 @@ script files are mixed can look as if nothing changed. Before each merge, stamp
 a new version:
 
 ```bash
-tools/release.sh 2026.12.16-7
+tools/release.sh 2026.12.16-8
 ```
 
 This adds `?v=<version>` to the stylesheet, the entry script and every module

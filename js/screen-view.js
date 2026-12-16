@@ -5,12 +5,12 @@
 // Every option here only changes the pixels and frame times that are prepared in the browser.
 // The upload itself (protocol.js uploadScreen) and its checks are the same whatever is chosen.
 
-import { log } from './log.js?v=2026.12.16-7';
-import { openMedia, MediaError } from './media.js?v=2026.12.16-7';
-import { Cropper, drawCropped, orientInto, turnedSize, MAX_ZOOM } from './cropper.js?v=2026.12.16-7';
+import { log } from './log.js?v=2026.12.16-8';
+import { openMedia, MediaError, timingTest } from './media.js?v=2026.12.16-8';
+import { Cropper, drawCropped, orientInto, turnedSize, MAX_ZOOM } from './cropper.js?v=2026.12.16-8';
 import {
   WIDTH, HEIGHT, MAX_FRAMES, MIN_MS, MAX_MS, PAGE_SIZE, pagesFor, pickFrames, sequence, shownMs, quantize, dither, buildBuffer,
-} from './screen.js?v=2026.12.16-7';
+} from './screen.js?v=2026.12.16-8';
 
 const $ = (sel) => document.querySelector(sel);
 const $$ = (sel) => [...document.querySelectorAll(sel)];
@@ -55,6 +55,7 @@ export function initScreenView(hooks) {
     const file = e.dataTransfer.files[0];
     if (file) loadFile(file);
   });
+  $('#btn-timing-test').addEventListener('click', () => loadFile({ name: 'Timing test' }, timingTest()));
 
   // Crop
   $('#zoom').max = String(MAX_ZOOM);
@@ -111,7 +112,8 @@ export function update() {
 
 // ------------------------------------------------------------------ loading
 
-async function loadFile(file) {
+/** Load a file, or (with `made`) a picture made by the page, such as the timing test. */
+async function loadFile(file, made = null) {
   if (uploading) return;
   stopPlayback();
   cropper.clear();
@@ -123,7 +125,7 @@ async function loadFile(file) {
   status.textContent = `Reading ${file.name}…`;
   update();
   try {
-    media = await openMedia(file, (done, total) => {
+    media = made ?? await openMedia(file, (done, total) => {
       if (total > 1 && (done % 10 === 0 || done === total)) status.textContent = `Reading ${file.name}… frame ${done} of ${total}`;
     });
   } catch (err) {
@@ -135,7 +137,9 @@ async function loadFile(file) {
   const n = media.durations.length;
   status.textContent = '';
   $('#file-name').textContent = file.name;
-  $('#file-meta').textContent = `${media.width} × ${media.height} pixels · ${n === 1 ? 'still picture' : `${n} frames`}`;
+  $('#file-meta').textContent = made ? `${n} numbered frames, ${media.durations[0]} ms each`
+    : `${media.width} × ${media.height} pixels · ${n === 1 ? 'still picture' : `${n} frames`}`;
+  $('#timing-test-help').hidden = !made;
   log('INFO', `screen: opened "${file.name}" (${media.type}, ${media.width}×${media.height}, ${n} frame(s), ${(sum(media.durations) / 1000).toFixed(2)} s)`);
   $('#screen-work').hidden = false;
   // A new picture starts upright, uncropped and with all its frames; look and speed choices stay.
