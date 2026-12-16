@@ -1,106 +1,48 @@
-// NOVA75 Configurator, version 1, step 2: identify, read and back up. Nothing is written.
+// NOVA75 Configurator. Home view: the keyboard and plain-language cards. Details view
+// (#/details): safety checks, raw readings and the packet log. This version never writes.
 
 import { initLog, log, logText, clearLog, hex16 } from './log.js';
 import { describe, logDescription, openVendorInterfaces, collectionText, roleOf, ROLE_LABEL } from './hid.js';
 import { EXPECTED, evaluate } from './identity.js';
 import { Nova75 } from './protocol.js';
-import { readAll, buildBackup } from './reads.js';
-import { renderKeyboard } from './keyboard.js';
-import { KEYS, KEY_BY_INDEX, keyName } from './layout.js';
+import { readAll, buildBackup, SECTIONS } from './reads.js';
+import { renderKeyboard, rainbowAt } from './keyboard.js';
+import { KEY_BY_INDEX, keyName } from './layout.js';
 import { USER_LIGHT } from './parse.js';
 
 const $ = (sel) => document.querySelector(sel);
 
 const state = {
-  devices: [], // HIDDevice objects of the one keyboard being shown
+  devices: [], // HIDDevice objects of the keyboard being shown
   verdict: 'none',
-  kb: null, // Nova75 protocol wrapper on the configuration interface, when allowed
+  kb: null, // protocol wrapper on the configuration interface, when the identity checks pass
   busy: false,
   reads: null, // last readAll() result
+  infos: [],
+  identity: { checks: [], reasons: [] },
 };
 
-// ---------------------------------------------------------------- startup
+// ------------------------------------------------------------------ startup
 
 initLog($('#log-list'), $('#log-count'));
-log('INFO', 'page loaded; version 1 step 2 (identify, read and back up; nothing is written)');
-setupTabs();
+log('INFO', 'page loaded (identify, read and back up; nothing is written)');
 
-const unsupported = !('hid' in navigator) ? 'WebHID is not available in this browser. Use desktop Chrome or Edge.'
-  : !window.isSecureContext ? 'WebHID needs a secure page. Open this over https:// or http://localhost, not a file:// path or a LAN address.'
+const unsupported = !('hid' in navigator) ? 'This browser can’t talk to USB keyboards. Open this page in Chrome or Edge on a computer.'
+  : !window.isSecureContext ? 'This page must be opened over https:// (or http://localhost) to reach the keyboard.'
   : null;
 
-if (unsupported) {
-  $('#unsupported').hidden = false;
-  $('#unsupported').textContent = unsupported;
-  $('#btn-connect').disabled = true;
-  log('ERROR', unsupported);
-} else {
-  navigator.hid.addEventListener('connect', (e) => {
-    if (e.device.vendorId !== EXPECTED.vendorId) return;
-    log('EVENT', `USB connect: "${e.device.productName}" ${hex16(e.device.vendorId)}:${hex16(e.device.productId)}`);
-    scheduleRefresh();
-  });
-  navigator.hid.addEventListener('disconnect', (e) => {
-    if (e.device.vendorId !== EXPECTED.vendorId) return;
-    log('EVENT', `USB disconnect: "${e.device.productName}" ${hex16(e.device.vendorId)}:${hex16(e.device.productId)}`);
-    scheduleRefresh();
-  });
-  refresh('startup');
+// ------------------------------------------------------------------ views
+
+function route() {
+  const details = location.hash.startsWith('#/details');
+  $('#view-home').hidden = details;
+  $('#view-details').hidden = !details;
+  $('#link-details').hidden = details;
+  document.title = details ? 'Technical details · NOVA75 Configurator' : 'NOVA75 Configurator';
+  window.scrollTo(0, 0);
 }
 
-$('#btn-connect').addEventListener('click', connect);
-$('#btn-forget').addEventListener('click', forget);
-$('#btn-read').addEventListener('click', readSettings);
-$('#btn-backup').addEventListener('click', downloadBackup);
-$('#btn-save-log').addEventListener('click', saveLog);
-$('#btn-clear-log').addEventListener('click', () => { clearLog(); log('INFO', 'log cleared'); });
-setupCopy();
-
-// ---------------------------------------------------------------- tabs
-
-function setupTabs() {
-  const list = $('.tablist');
-  const tabs = [...list.querySelectorAll('button')];
-  const panels = tabs.map((t) => document.querySelector(`[role="tabpanel"][aria-labelledby="${t.id}"]`));
-  const nativeFocusgroup = 'focusGroup' in HTMLElement.prototype;
-  if (!nativeFocusgroup) {
-    // Fallback for browsers without focusgroup: roles and a roving tabindex with arrow keys.
-    list.setAttribute('role', 'tablist');
-    for (const t of tabs) t.setAttribute('role', 'tab');
-  }
-
-  function select(tab, focus = false) {
-    tabs.forEach((t, i) => {
-      const on = t === tab;
-      t.setAttribute('aria-selected', String(on));
-      t.toggleAttribute('focusgroupstart', on);
-      if (!nativeFocusgroup) t.tabIndex = on ? 0 : -1;
-      panels[i].hidden = on ? false : 'until-found';
-    });
-    if (focus) tab.focus();
-    tab.scrollIntoView({ block: 'nearest', inline: 'nearest', container: 'nearest' });
-  }
-  state.selectTab = (id) => select(document.getElementById(id));
-
-  // Selection follows focus.
-  list.addEventListener('focusin', (e) => { if (tabs.includes(e.target)) select(e.target); });
-  list.addEventListener('click', (e) => { const t = e.target.closest('button'); if (t) select(t); });
-  if (!nativeFocusgroup) {
-    list.addEventListener('keydown', (e) => {
-      const i = tabs.indexOf(document.activeElement);
-      if (i < 0) return;
-      const next = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: tabs.length - 1 }[e.key];
-      if (next === undefined) return;
-      e.preventDefault();
-      select(tabs[(next + tabs.length) % tabs.length], true);
-    });
-  }
-  // Find-in-page can reveal a hidden panel: keep the tabs in step with it.
-  panels.forEach((p, i) => p.addEventListener('beforematch', () => select(tabs[i])));
-  select(tabs.find((t) => t.getAttribute('aria-selected') === 'true') ?? tabs[0]);
-}
-
-// ---------------------------------------------------------------- connection
+// ------------------------------------------------------------------ connection
 
 async function connect() {
   log('INFO', `opening the browser's device chooser (filter: vendor ${hex16(EXPECTED.vendorId)})`);
@@ -141,52 +83,52 @@ async function refresh(why, prefer) {
     chosen = [...groups.values()].find((g) => /nova\s*75/i.test(g[0].productName ?? '')) ?? [...groups.values()][0];
   }
   if (groups.size > 1) {
-    log('WARN', `${groups.size} different Sonix devices are authorised in this browser; showing "${chosen[0].productName}". Use "Forget device" on the others if this is the wrong one.`);
+    log('WARN', `${groups.size} different Sonix devices are authorised in this browser; showing "${chosen[0].productName}".`);
   }
   if (why === 'startup' && chosen.length) log('INFO', 'found a previously authorised device');
   await show(chosen);
 }
 
 async function show(devs) {
-  // Same keyboard objects as before (e.g. another interface reconnected): keep the protocol wrapper.
-  const sameDevices = devs.length === state.devices.length && devs.every((d) => state.devices.includes(d));
+  const same = devs.length === state.devices.length && devs.every((d) => state.devices.includes(d));
   state.devices = devs;
-  if (!sameDevices) state.kb = null;
-  const infos = devs.map(describe);
-  const result = evaluate(infos);
-  state.verdict = result.verdict;
+  if (!same) {
+    state.kb = null;
+    state.reads = null;
+  }
+  state.infos = devs.map(describe);
+  state.identity = evaluate(state.infos);
+  state.verdict = state.identity.verdict;
 
   if (devs.length) {
     log('INFO', `device: "${devs[0].productName}" VID ${hex16(devs[0].vendorId)} PID ${hex16(devs[0].productId)}, ${devs.length} interface(s) visible`);
     logDescription(devs);
-    for (const c of result.checks) {
+    for (const c of state.identity.checks) {
       log(c.status === 'fail' ? 'WARN' : 'INFO', `check ${c.status.toUpperCase()}: ${c.label}: expected ${c.expected}; got ${c.actual}`);
     }
-  } else {
-    state.kb = null;
   }
 
-  if (result.verdict === 'match') {
+  let readNow = false;
+  if (state.verdict === 'match') {
     log('INFO', 'verdict: MATCHES the documented wired NOVA75');
-    // Opening an interface sends nothing; it lets us log anything the keyboard volunteers.
     const failed = await openVendorInterfaces(devs);
     if (failed.length) {
       state.verdict = 'open-failed';
-      result.reasons = failed.map((f) => `${ROLE_LABEL[f.role]}: ${f.error.name}: ${f.error.message}`);
-      log('ERROR', 'verdict: could not open the vendor interfaces; see the notes in the safety check');
+      state.identity.reasons = failed.map((f) => `${ROLE_LABEL[f.role]}: ${f.error.name}: ${f.error.message}`);
+      log('ERROR', 'could not open the vendor interfaces');
     } else if (!state.kb) {
-      const cfg = devs.find((d) => roleOf(describe(d).collections) === 'config');
-      state.kb = new Nova75(cfg);
+      state.kb = new Nova75(devs.find((d) => roleOf(describe(d).collections) === 'config'));
+      readNow = true;
     }
   } else {
     state.kb = null;
-    if (result.verdict !== 'none') {
-      log('ERROR', `verdict: ${result.verdict.toUpperCase()}. Stopped: nothing will be read or written.`);
-      for (const r of result.reasons) log('ERROR', '  ' + r);
+    if (state.verdict !== 'none') {
+      log('ERROR', `verdict: ${state.verdict.toUpperCase()}. Stopped: nothing will be read or written.`);
+      for (const r of state.identity.reasons) log('ERROR', '  ' + r);
     }
   }
-
-  render(infos, result);
+  renderAll();
+  if (readNow) readSettings();
 }
 
 async function forget() {
@@ -203,206 +145,22 @@ async function forget() {
   await refresh('forget');
 }
 
-// ---------------------------------------------------------------- reading
+// ------------------------------------------------------------------ reading
 
 async function readSettings() {
   if (!state.kb || state.busy) return;
   state.busy = true;
-  updateReadControls();
-  const wrap = $('#read-progress-wrap');
-  const bar = $('#read-progress');
-  const label = $('#read-progress-label');
-  wrap.hidden = false;
-  $('#read-verdict').hidden = true;
+  renderAll();
   log('INFO', 'reading all settings (read-only commands only)');
   try {
-    state.reads = await readAll(state.kb, (done, total, what) => {
-      bar.max = total;
-      bar.value = done;
-      label.textContent = what === 'done' ? 'Done' : `Reading ${what.toLowerCase()}…`;
-    });
+    state.reads = await readAll(state.kb, () => {});
   } catch (err) {
     state.reads = { ok: false, sections: {}, problems: [err.message], warnings: [], readAt: new Date(), error: err };
     log('ERROR', `read failed: ${err.message}`);
   }
   state.busy = false;
-  wrap.hidden = true;
-  if (state.reads.ok) log('INFO', `read complete: every reply matches the docs${state.reads.warnings.length ? ` (${state.reads.warnings.length} warning(s))` : ''}`);
-  renderReadout();
-  updateReadControls();
-}
-
-function updateReadControls() {
-  const btn = $('#btn-read');
-  const hint = $('#read-hint');
-  const ready = !!state.kb && state.verdict === 'match';
-  btn.disabled = !ready || state.busy;
-  btn.textContent = state.reads ? 'Read again' : 'Read settings';
-  hint.textContent = state.busy ? 'Reading… keep the keyboard plugged in.'
-    : ready ? 'Ready. Nothing will be changed.'
-    : 'Connect a keyboard that passes the safety check first.';
-  const canBackup = !state.busy && state.reads && Object.keys(state.reads.sections).length > 0;
-  $('#btn-backup').disabled = !canBackup;
-  $('#backup-hint').textContent = !state.reads ? 'Read the settings first.'
-    : state.reads.ok ? '' : 'Some reads failed or looked wrong; the backup holds only what was read.';
-}
-
-// ---------------------------------------------------------------- rendering: device
-
-const VERDICT = {
-  none: { cls: 'neutral', pill: ['idle', 'Not connected'], text: 'Connect the keyboard with a USB cable, then click <strong>Connect keyboard</strong>.' },
-  match: { cls: 'ok', pill: ['ok', 'NOVA75 (as documented)'], text: '<strong>Matches the documented NOVA75 (wired).</strong> All identity and interface checks passed. Open <strong>Current settings</strong> to read what is stored on the keyboard.' },
-  variant: { cls: 'warn', pill: ['warn', 'Unknown NOVA75 variant'], text: '<strong>Stopped.</strong> This looks like a NOVA75, but not the one the docs describe (an ALT FN edition, perhaps). Nothing will be read or written. Click <strong>Copy</strong> on the log and send it to me so we can check it against the docs.' },
-  mismatch: { cls: 'bad', pill: ['bad', 'Not a NOVA75'], text: '<strong>Stopped.</strong> This device does not match the documented NOVA75. Nothing will be read or written.' },
-  bootloader: { cls: 'bad', pill: ['bad', 'Firmware-update mode'], text: '<strong>Stopped.</strong> The keyboard is in firmware-update (ISP) mode. This tool will not talk to it. Unplug it, plug it back in normally and reconnect.' },
-  'open-failed': { cls: 'bad', pill: ['bad', 'Cannot open'], text: '<strong>The device matches, but the browser could not open its vendor interfaces.</strong> Close the official AULA driver and other tabs using the keyboard. On Linux, the hidraw devices need a udev rule (see the README).' },
-};
-
-function render(infos, result) {
-  const v = VERDICT[state.verdict];
-  const banner = $('#verdict');
-  banner.className = `banner ${v.cls}`;
-  banner.innerHTML = v.text; // static strings from VERDICT only
-  if (result.reasons.length && state.verdict !== 'match') banner.append(list(result.reasons));
-  const pill = $('#status');
-  pill.dataset.state = v.pill[0];
-  pill.textContent = v.pill[1];
-  $('#btn-forget').hidden = !state.devices.length;
-  $('#btn-connect').textContent = state.devices.length ? 'Connect another' : 'Connect keyboard';
-
-  const rows = $('#identity-rows');
-  rows.replaceChildren();
-  if (!result.checks.length) {
-    const td = rows.insertRow().insertCell();
-    td.colSpan = 4;
-    td.className = 'muted';
-    td.textContent = 'No device yet.';
-  }
-  for (const c of result.checks) {
-    const tr = rows.insertRow();
-    tr.insertCell().textContent = c.label;
-    tr.insertCell().textContent = c.expected;
-    tr.insertCell().textContent = c.actual;
-    const td = tr.insertCell();
-    td.className = 'result';
-    td.dataset.status = c.status;
-    td.textContent = { pass: '✓ pass', fail: '✗ fail', warn: '! check', info: 'info' }[c.status];
-  }
-
-  const ifaces = $('#iface-list');
-  ifaces.replaceChildren();
-  if (!infos.length) ifaces.append(el('p', 'No device yet.', 'muted'));
-  const order = { config: 0, lcd: 1, other: 2 };
-  infos.map((info, i) => ({ info, dev: state.devices[i] }))
-    .sort((a, b) => order[a.info.role] - order[b.info.role])
-    .forEach(({ info, dev }) => ifaces.append(ifaceCard(info, dev)));
-
-  updateReadControls();
-}
-
-function ifaceCard(info, dev) {
-  const box = el('div', null, 'iface');
-  const head = el('div', null, 'iface-head');
-  head.append(el('strong', ROLE_LABEL[info.role]), el('span', dev.opened ? 'open (listening)' : 'not opened', `tag ${dev.opened ? 'ok' : ''}`));
-  box.append(head);
-  const ul = document.createElement('ul');
-  if (!info.collections.length) ul.append(el('li', 'no collections visible (hidden by the browser)'));
-  for (const c of info.collections) ul.append(el('li', collectionText(c)));
-  box.append(ul);
-  return box;
-}
-
-// ---------------------------------------------------------------- rendering: readout
-
-function renderReadout() {
-  const r = state.reads;
-  const banner = $('#read-verdict');
-  banner.hidden = false;
-  if (r.ok) {
-    banner.className = 'banner ok';
-    banner.innerHTML = '<strong>All replies match the documented format.</strong> Download a backup below before anything is changed in later steps.';
-  } else {
-    banner.className = 'banner bad';
-    banner.innerHTML = '<strong>Stopped: a reply did not match the docs.</strong> Writing will stay locked. Copy the log and send it to me.'
-      + (r.error ? ' If the keyboard stops responding, unplug it and plug it back in.' : '');
-    banner.append(list(r.problems));
-  }
-  if (r.warnings.length) {
-    const p = el('p', 'Notes:', 'note');
-    banner.append(p, list(r.warnings));
-  }
-
-  const s = r.sections;
-  $('#readout').hidden = !Object.keys(s).length;
-
-  kv($('#dl-info'), s.info && [
-    ['Firmware', s.info.value.versionText],
-    ['VID:PID (reported)', `${hex16(s.info.value.vid)}:${hex16(s.info.value.pid)}`],
-    ['Product', state.devices[0]?.productName ?? ''],
-  ]);
-
-  if (s.lighting) {
-    const L = s.lighting.value;
-    const isOff = L.mode === 0;
-    const perKey = L.mode === USER_LIGHT;
-    const rows = [['Effect', L.modeText]];
-    if (!isOff) {
-      if (!perKey) rows.push(['Colour', L.rainbow ? 'Rainbow' : colorNode(L.color)]);
-      rows.push(['Brightness', meter(L.brightness, 5)]);
-      if (!perKey) {
-        rows.push(['Speed', meter(L.speed, 5)]);
-        rows.push(['Direction', L.direction ? 'Reverse' : 'Forward']);
-      }
-    }
-    kv($('#dl-light'), rows);
-  } else kv($('#dl-light'), null);
-
-  kv($('#dl-settings'), s.settings && [
-    ['Sleep after', s.settings.value.sleepText],
-    ['Key response', `Level ${s.settings.value.response} of 5`],
-    ['Win key lock', onOff(s.settings.value.blockWin)],
-    ['Alt+Tab lock', onOff(s.settings.value.blockAltTab)],
-    ['Alt+F4 lock', onOff(s.settings.value.blockAltF4)],
-    ['Fn switch', onOff(s.settings.value.fnSwitch)],
-  ]);
-
-  const kbEl = $('#kb-perkey');
-  if (s.perkey) {
-    const colors = s.perkey.value.colors;
-    const active = s.lighting?.value.mode === USER_LIGHT;
-    const lit = KEYS.filter((k) => colors.has(k.index)).length;
-    $('#perkey-note').textContent = `${lit} of ${KEYS.length} keys have a stored colour. `
-      + (active ? 'Per-key mode is active, so this is what the keyboard shows now.'
-        : 'These are only shown when the lighting effect is set to per-key colours; it currently is not.');
-    renderKeyboard(kbEl, (k) => {
-      const c = colors.get(k.index);
-      return c ? { color: c, title: `${k.label}: #${c.map((x) => x.toString(16).padStart(2, '0')).join('')}` } : { title: `${k.label}: no colour stored` };
-    });
-  } else {
-    $('#perkey-note').textContent = 'Not read.';
-    kbEl.replaceChildren();
-  }
-
-  const remapEl = $('#remap-list');
-  remapEl.replaceChildren();
-  if (!s.remap) remapEl.append(el('p', 'Not read.', 'muted'));
-  else if (!s.remap.value.remaps.length) remapEl.append(el('p', 'No keys are remapped: every key does what is printed on it.'));
-  else {
-    remapEl.append(table(['Key', 'Now sends', 'Raw'], s.remap.value.remaps.map((m) => [
-      KEY_BY_INDEX.has(m.index) ? keyName(KEY_BY_INDEX.get(m.index)) : `slot ${m.index} (not a key on this board)`, m.text, { text: m.slot, cls: 'mono' },
-    ])));
-  }
-
-  const macroEl = $('#macro-list');
-  macroEl.replaceChildren();
-  if (!s.macros) macroEl.append(el('p', 'Not read.', 'muted'));
-  else if (!s.macros.value.macros.length) macroEl.append(el('p', 'No macros stored.'));
-  else {
-    macroEl.append(table(['Macro', 'Events', 'Keys pressed'], s.macros.value.macros.map((m) => [
-      `Macro ${m.number}`, String(m.events.length),
-      String(m.events.filter((e) => e.kind === 'key down' || e.kind === 'mouse down').length),
-    ])));
-  }
+  if (state.reads.ok) log('INFO', `read complete: every reply checks out${state.reads.warnings.length ? ` (${state.reads.warnings.length} note(s))` : ''}`);
+  renderAll();
 }
 
 function downloadBackup() {
@@ -412,9 +170,216 @@ function downloadBackup() {
   const t = state.reads.readAt.toISOString().replace(/[:.]/g, '-').slice(0, 19);
   download(blob, `nova75-backup-${t}.json`);
   log('INFO', `backup saved: ${Object.keys(backup.sections).length} section(s)`);
+  $('#backup-hint').textContent = 'Saved to your Downloads folder.';
 }
 
-// ---------------------------------------------------------------- small DOM helpers
+// ------------------------------------------------------------------ rendering: shared
+
+function renderAll() {
+  renderStatus();
+  renderHome();
+  renderDetails();
+}
+
+function renderStatus() {
+  const connected = state.devices.length > 0;
+  const [st, text] = !connected ? ['idle', 'Not connected']
+    : state.verdict !== 'match' ? ['bad', 'Needs attention']
+    : state.busy ? ['busy', 'Reading settings…']
+    : state.reads && !state.reads.ok ? ['bad', 'Needs attention']
+    : ['ok', 'Connected'];
+  $('#status').dataset.state = st;
+  $('#status-text').textContent = text;
+  $('#btn-connect').hidden = connected;
+}
+
+// ------------------------------------------------------------------ rendering: home
+
+function renderHome() {
+  const connected = state.devices.length > 0;
+  const match = state.verdict === 'match';
+  const s = state.reads?.sections ?? {};
+  const L = s.lighting?.value;
+
+  // Keyboard picture: what the lighting was read as, shown as a still preview.
+  let paint = () => ({});
+  let brightness = 1;
+  if (L && L.mode !== 0) {
+    brightness = Math.max(0.2, L.brightness / 5);
+    if (L.mode === USER_LIGHT) {
+      const colors = s.perkey?.value.colors ?? new Map();
+      paint = (k) => ({ color: colors.get(k.index) });
+    } else if (L.rainbow) {
+      paint = (k) => ({ color: rainbowAt(k.x) });
+    } else {
+      paint = () => ({ color: L.color });
+    }
+  }
+  renderKeyboard($('#kb-main'), paint, { brightness });
+
+  // Caption and buttons
+  const caption = $('#stage-caption');
+  const notice = $('#home-notice');
+  notice.hidden = true;
+  $('#btn-connect-stage').hidden = connected || !!unsupported;
+  $('#btn-refresh').hidden = !(connected && match && state.kb) || state.busy;
+
+  if (unsupported) caption.textContent = unsupported;
+  else if (!connected) caption.innerHTML = 'Plug in your keyboard with a USB cable, then click <strong>Connect keyboard</strong>.';
+  else if (!match) {
+    caption.textContent = state.devices[0]?.productName ?? 'Unknown device';
+    showNotice(notice, state.verdict === 'open-failed' ? 'warn' : 'bad', {
+      variant: 'This looks like a NOVA75, but not the version this tool knows. Nothing was read or changed.',
+      mismatch: 'This device isn’t an AULA NOVA75, so nothing was read or changed.',
+      bootloader: 'The keyboard is in firmware-update mode. Unplug it, plug it back in, and connect again.',
+      'open-failed': 'The keyboard is busy. Close the official AULA software and any other tab using it, then reconnect.',
+    }[state.verdict]);
+  } else if (state.busy) caption.textContent = 'Reading your keyboard’s settings…';
+  else if (!state.reads) caption.textContent = 'Connected.';
+  else if (!state.reads.ok) {
+    caption.textContent = L ? lightingSentence(L) : 'Connected.';
+    showNotice(notice, 'warn', 'Some settings couldn’t be read safely, so nothing will be changed.');
+  } else caption.textContent = lightingSentence(L);
+
+  // Lighting card
+  kv($('#light-summary'), L ? lightingFacts(L) : [['Effect', muted(connected ? (state.busy ? 'Reading…' : '—') : 'Connect to see')]]);
+
+  // Keyboard card
+  const set = s.settings?.value;
+  const facts = [];
+  if (set) {
+    facts.push(['Sleep after', set.sleepText], ['Key response', `Level ${set.response} of 5`], ['Windows key', set.blockWin ? 'Locked' : 'Normal']);
+  }
+  if (s.remap) facts.push(['Remapped keys', s.remap.value.remaps.length ? String(s.remap.value.remaps.length) : 'None']);
+  if (s.macros) facts.push(['Macros', s.macros.value.macros.length ? String(s.macros.value.macros.length) : 'None']);
+  if (s.info) facts.push(['Firmware', s.info.value.versionText]);
+  kv($('#settings-summary'), facts.length ? facts : [['Settings', muted(connected ? (state.busy ? 'Reading…' : '—') : 'Connect to see')]]);
+
+  // Backup card
+  const canBackup = !state.busy && state.reads && Object.keys(state.reads.sections).length > 0;
+  $('#btn-backup').disabled = !canBackup;
+  if (!canBackup) $('#backup-hint').textContent = connected ? '' : 'Connect the keyboard first.';
+}
+
+function showNotice(el, kind, text) {
+  el.hidden = false;
+  el.className = `notice ${kind}`;
+  el.replaceChildren(text + ' ');
+  const a = document.createElement('a');
+  a.href = '#/details';
+  a.textContent = 'See technical details';
+  el.append(a);
+}
+
+function lightingSentence(L) {
+  if (L.mode === 0) return 'Backlight is off.';
+  if (L.mode === USER_LIGHT) return 'Lighting: your own per-key colours.';
+  const colour = L.rainbow ? 'rainbow colours' : `#${hexColor(L.color)}`;
+  return `Lighting: ${L.modeText} in ${colour}. The picture is a still preview.`;
+}
+
+function lightingFacts(L) {
+  const rows = [['Effect', L.mode === USER_LIGHT ? 'Per-key colours' : L.modeText]];
+  if (L.mode === 0) return rows;
+  if (L.mode !== USER_LIGHT) rows.push(['Colour', L.rainbow ? 'Rainbow' : colorNode(L.color)]);
+  rows.push(['Brightness', levelNode(L.brightness)]);
+  if (L.mode !== USER_LIGHT) rows.push(['Speed', levelNode(L.speed)]);
+  return rows;
+}
+
+// ------------------------------------------------------------------ rendering: details
+
+const VERDICT = {
+  none: ['', 'Not connected.'],
+  match: ['ok', 'Matches the documented NOVA75 (wired). All identity and interface checks passed.'],
+  variant: ['warn', 'Stopped: this looks like a NOVA75, but not the one the docs describe (an ALT FN edition, perhaps). Nothing will be read or written.'],
+  mismatch: ['bad', 'Stopped: this device does not match the documented NOVA75. Nothing will be read or written.'],
+  bootloader: ['bad', 'Stopped: the keyboard is in firmware-update (ISP) mode. This tool will not talk to it.'],
+  'open-failed': ['bad', 'The device matches, but the browser could not open its vendor interfaces. Close the official AULA driver and other tabs using the keyboard.'],
+};
+
+function renderDetails() {
+  const [cls, text] = VERDICT[state.verdict];
+  const v = $('#verdict');
+  v.className = `notice ${cls}`;
+  v.replaceChildren(text);
+  if (state.identity.reasons.length && state.verdict !== 'match') v.append(list(state.identity.reasons));
+  $('#btn-forget').hidden = !state.devices.length;
+
+  const rows = $('#identity-rows');
+  rows.replaceChildren();
+  if (!state.identity.checks.length) {
+    const td = rows.insertRow().insertCell();
+    td.colSpan = 4;
+    td.className = 'muted';
+    td.textContent = 'No device yet.';
+  }
+  for (const c of state.identity.checks) {
+    const tr = rows.insertRow();
+    tr.insertCell().textContent = c.label;
+    tr.insertCell().textContent = c.expected;
+    tr.insertCell().textContent = c.actual;
+    const td = tr.insertCell();
+    td.className = 'result';
+    td.dataset.status = c.status;
+    td.textContent = { pass: '✓ pass', fail: '✗ fail', info: 'info' }[c.status];
+  }
+
+  const ifaces = $('#iface-list');
+  ifaces.replaceChildren();
+  if (!state.infos.length) ifaces.append(el('p', 'No device yet.', 'muted'));
+  const order = { config: 0, lcd: 1, other: 2 };
+  state.infos.map((info, i) => ({ info, dev: state.devices[i] }))
+    .sort((a, b) => order[a.info.role] - order[b.info.role])
+    .forEach(({ info, dev }) => {
+      const box = el('div', null, 'iface');
+      const head = el('div', null, 'iface-head');
+      head.append(el('strong', ROLE_LABEL[info.role]), el('span', dev.opened ? 'open' : 'not opened', `tag ${dev.opened ? 'ok' : ''}`));
+      const ul = document.createElement('ul');
+      if (!info.collections.length) ul.append(el('li', 'no collections visible (hidden by the browser)'));
+      for (const c of info.collections) ul.append(el('li', collectionText(c)));
+      box.append(head, ul);
+      ifaces.append(box);
+    });
+
+  // Read checks, per section
+  const rc = $('#read-checks');
+  rc.replaceChildren();
+  if (!state.reads) rc.append(el('p', state.busy ? 'Reading…' : 'Nothing read yet.', 'muted'));
+  else {
+    const r = state.reads;
+    rc.append(Object.assign(el('div', r.ok ? 'Every reply matches the documented format.' : 'Stopped: a reply did not match the docs. Writing stays locked.', `notice ${r.ok ? 'ok' : 'bad'}`)));
+    const rowsData = SECTIONS.map((sec) => {
+      const got = r.sections[sec.key];
+      const status = !got ? 'not read' : got.problems.length ? '✗ ' + got.problems.join('; ') : got.warnings.length ? '✓ ' + got.warnings.join('; ') : '✓ as documented';
+      return [sec.label, status];
+    });
+    rc.append(table(['Section', 'Result'], rowsData));
+    if (r.error) rc.append(el('p', `Error: ${r.error.message}. If the keyboard stops responding, unplug it and plug it back in.`, 'hint'));
+  }
+
+  // Remaps and macros
+  const s = state.reads?.sections ?? {};
+  const remapEl = $('#remap-list');
+  remapEl.replaceChildren();
+  if (!s.remap) remapEl.append(el('p', 'Remaps not read.', 'muted'));
+  else if (!s.remap.value.remaps.length) remapEl.append(el('p', 'No keys are remapped on the normal layer. (The Fn layer can’t be read back.)'));
+  else {
+    remapEl.append(table(['Key', 'Sends', 'Raw'], s.remap.value.remaps.map((m) => [
+      KEY_BY_INDEX.has(m.index) ? keyName(KEY_BY_INDEX.get(m.index)) : `slot ${m.index} (not a key on this board)`, m.text, { text: m.slot, cls: 'mono' },
+    ])));
+  }
+  const macroEl = $('#macro-list');
+  macroEl.replaceChildren();
+  if (s.macros) {
+    const ms = s.macros.value.macros;
+    macroEl.append(ms.length
+      ? table(['Macro', 'Events', 'Key presses'], ms.map((m) => [`Macro ${m.number}`, String(m.events.length), String(m.events.filter((e) => e.kind === 'key down' || e.kind === 'mouse down').length)]))
+      : el('p', 'No macros stored.'));
+  }
+}
+
+// ------------------------------------------------------------------ small DOM helpers
 
 function el(tag, text, cls) {
   const e = document.createElement(tag);
@@ -431,7 +396,6 @@ function list(items) {
 
 function kv(dl, rows) {
   dl.replaceChildren();
-  if (!rows) { dl.append(el('dt', 'Not read')); return; }
   for (const [k, v] of rows) {
     const dd = document.createElement('dd');
     v instanceof Node ? dd.append(v) : (dd.textContent = v);
@@ -456,23 +420,27 @@ function table(head, rows) {
   return wrap;
 }
 
+const hexColor = (rgb) => rgb.map((x) => x.toString(16).padStart(2, '0')).join('').toUpperCase();
+const muted = (t) => el('span', t, 'muted');
+
 function colorNode(rgb) {
   const span = document.createElement('span');
   const sw = el('span', null, 'swatch');
   sw.style.background = `rgb(${rgb.join(' ')})`;
-  span.append(sw, '#' + rgb.map((x) => x.toString(16).padStart(2, '0')).join('').toUpperCase());
+  span.append(sw, '#' + hexColor(rgb));
   return span;
 }
 
-function meter(v, max) {
+function levelNode(v, max = 5) {
   const span = document.createElement('span');
-  span.append(el('span', '●'.repeat(Math.min(v, max)) + '○'.repeat(Math.max(0, max - v)), 'meter'), ` ${v} of ${max}`);
+  const bars = el('span', null, 'level');
+  bars.setAttribute('aria-hidden', 'true');
+  for (let i = 1; i <= max; i++) bars.append(el('i', null, i <= v ? 'on' : ''));
+  span.append(bars, `${v} of ${max}`);
   return span;
 }
 
-const onOff = (b) => (b ? 'On' : 'Off');
-
-// ---------------------------------------------------------------- log tools
+// ------------------------------------------------------------------ log tools
 
 function setupCopy() {
   const button = $('#btn-copy-log');
@@ -512,3 +480,41 @@ function download(blob, name) {
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
+
+// ------------------------------------------------------------------ start (last, so every helper above is defined)
+
+function start() {
+  window.addEventListener('hashchange', route);
+  route();
+
+  if (unsupported) {
+    $('#unsupported').hidden = false;
+    $('#unsupported').textContent = unsupported;
+    for (const b of [$('#btn-connect'), $('#btn-connect-stage')]) b.disabled = true;
+    log('ERROR', unsupported);
+  } else {
+    navigator.hid.addEventListener('connect', (e) => {
+      if (e.device.vendorId !== EXPECTED.vendorId) return;
+      log('EVENT', `USB connect: "${e.device.productName}" ${hex16(e.device.vendorId)}:${hex16(e.device.productId)}`);
+      scheduleRefresh();
+    });
+    navigator.hid.addEventListener('disconnect', (e) => {
+      if (e.device.vendorId !== EXPECTED.vendorId) return;
+      log('EVENT', `USB disconnect: "${e.device.productName}" ${hex16(e.device.vendorId)}:${hex16(e.device.productId)}`);
+      scheduleRefresh();
+    });
+    refresh('startup');
+  }
+
+  $('#btn-connect').addEventListener('click', connect);
+  $('#btn-connect-stage').addEventListener('click', connect);
+  $('#btn-refresh').addEventListener('click', readSettings);
+  $('#btn-forget').addEventListener('click', forget);
+  $('#btn-backup').addEventListener('click', downloadBackup);
+  $('#btn-save-log').addEventListener('click', saveLog);
+  $('#btn-clear-log').addEventListener('click', () => { clearLog(); log('INFO', 'log cleared'); });
+  setupCopy();
+  renderAll();
+}
+
+start();
