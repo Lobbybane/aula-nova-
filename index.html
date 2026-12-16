@@ -11,7 +11,7 @@
   <header class="top">
     <div class="brand">
       <h1>NOVA75 Configurator</h1>
-      <p class="sub">Unofficial. Not affiliated with AULA. Version 1 · step 1 of 4</p>
+      <p class="sub">Unofficial. Not affiliated with AULA. Version 1 · step 2: read and back up</p>
     </div>
     <div class="actions">
       <span id="status" class="pill" data-state="idle">Not connected</span>
@@ -24,36 +24,147 @@
 
   <main class="layout">
     <div class="main-col">
-      <section class="card" aria-labelledby="h-steps">
-        <h2 id="h-steps">Build plan</h2>
-        <ol class="steps">
-          <li data-state="current"><strong>Connect</strong> and show the device ID and interfaces. <em>Sends nothing to the keyboard.</em></li>
-          <li data-state="todo"><strong>Read</strong> current settings and lighting (read-only). <em>Not built yet.</em></li>
-          <li data-state="todo"><strong>Export</strong> a backup file. <em>Not built yet.</em></li>
-          <li data-state="todo"><strong>Lighting</strong>: effect, colour, brightness, speed. <em>Not built yet; needs your OK on step 2.</em></li>
-        </ol>
-      </section>
+      <div class="tabs">
+        <div class="tablist" focusgroup="tablist nomemory" aria-label="Configurator sections">
+          <button type="button" id="tab-device" aria-selected="true" focusgroupstart>Device</button>
+          <button type="button" id="tab-settings" aria-selected="false">Current settings</button>
+          <button type="button" id="tab-screen" aria-selected="false">Screen</button>
+          <button type="button" id="tab-lighting" aria-selected="false">Lighting</button>
+          <button type="button" id="tab-keys" aria-selected="false">Keys &amp; macros</button>
+        </div>
 
-      <section class="card" aria-labelledby="h-verdict">
-        <h2 id="h-verdict">Safety check</h2>
-        <div id="verdict" class="banner neutral">Connect the keyboard with a USB cable, then click <strong>Connect keyboard</strong>.</div>
-        <p class="note">Writing is <strong>disabled</strong> in this version, whatever the check says. Firmware flashing is not part of this tool.</p>
-      </section>
+        <!-- ============================================================ Device -->
+        <div role="tabpanel" aria-labelledby="tab-device">
+          <div class="panel">
+            <section class="card" aria-labelledby="h-verdict">
+              <h2 id="h-verdict">Safety check</h2>
+              <div id="verdict" class="banner neutral">Connect the keyboard with a USB cable, then click <strong>Connect keyboard</strong>.</div>
+              <p class="note">Nothing in this version changes the keyboard. Firmware flashing is not part of this tool.</p>
+            </section>
 
-      <section class="card" aria-labelledby="h-identity">
-        <h2 id="h-identity">Device identity</h2>
-        <table class="checks">
-          <thead><tr><th scope="col">Check</th><th scope="col">Expected (docs)</th><th scope="col">This device</th><th scope="col">Result</th></tr></thead>
-          <tbody id="identity-rows"><tr><td colspan="4" class="muted">No device yet.</td></tr></tbody>
-        </table>
-        <p class="note">Firmware version isn't visible to the browser until the keyboard is asked for it, which comes in step 2.</p>
-      </section>
+            <section class="card" aria-labelledby="h-identity">
+              <h2 id="h-identity">Device identity</h2>
+              <div class="table-wrap">
+                <table class="checks">
+                  <thead><tr><th scope="col">Check</th><th scope="col">Expected (docs)</th><th scope="col">This device</th><th scope="col">Result</th></tr></thead>
+                  <tbody id="identity-rows"><tr><td colspan="4" class="muted">No device yet.</td></tr></tbody>
+                </table>
+              </div>
+            </section>
 
-      <section class="card" aria-labelledby="h-ifaces">
-        <h2 id="h-ifaces">Interfaces the browser can see</h2>
-        <p class="note">The browser hides the standard keyboard collections, so you'll normally see the two vendor interfaces (configuration and screen) plus the media/mouse one.</p>
-        <div id="iface-list" class="ifaces"><p class="muted">No device yet.</p></div>
-      </section>
+            <section class="card" aria-labelledby="h-ifaces">
+              <h2 id="h-ifaces">Interfaces the browser can see</h2>
+              <p class="note">The browser hides the standard keyboard collections, so you'll normally see the configuration and screen interfaces plus the media one.</p>
+              <div id="iface-list" class="ifaces"><p class="muted">No device yet.</p></div>
+            </section>
+
+            <section class="card" aria-labelledby="h-steps">
+              <h2 id="h-steps">Build plan</h2>
+              <ol class="steps">
+                <li data-state="done"><strong>Connect</strong> and identify. Confirmed on your keyboard.</li>
+                <li data-state="current"><strong>Read and back up</strong> the current settings. <em>This version. Read-only.</em></li>
+                <li data-state="todo"><strong>Screen</strong>: upload a GIF, cropped to 240 × 135, up to 107 frames. <em>Next.</em></li>
+                <li data-state="todo"><strong>Lighting</strong>: effect, colour, brightness, speed.</li>
+                <li data-state="todo"><strong>Keys, macros and settings</strong>, as in the official driver.</li>
+              </ol>
+            </section>
+          </div>
+        </div>
+
+        <!-- ============================================================ Current settings -->
+        <div role="tabpanel" aria-labelledby="tab-settings" hidden="until-found">
+          <div class="panel">
+            <section class="card" aria-labelledby="h-read">
+              <h2 id="h-read">Read from the keyboard</h2>
+              <p>Asks the keyboard for its stored settings. Only read commands are sent, so nothing on the keyboard changes. It takes about 10 seconds.</p>
+              <div class="row">
+                <button type="button" id="btn-read" class="primary" disabled>Read settings</button>
+                <span id="read-hint" class="muted">Connect a keyboard that passes the safety check first.</span>
+              </div>
+              <div id="read-progress-wrap" class="progress-wrap" hidden>
+                <progress id="read-progress" max="1" value="0"></progress>
+                <span id="read-progress-label" class="muted"></span>
+              </div>
+              <div id="read-verdict" class="banner" hidden></div>
+            </section>
+
+            <div id="readout" class="readout" hidden>
+              <div class="grid-3">
+                <section class="card" aria-labelledby="h-fw">
+                  <h2 id="h-fw">Keyboard</h2>
+                  <dl id="dl-info" class="kv"></dl>
+                </section>
+                <section class="card" aria-labelledby="h-light">
+                  <h2 id="h-light">Lighting</h2>
+                  <dl id="dl-light" class="kv"></dl>
+                </section>
+                <section class="card" aria-labelledby="h-func">
+                  <h2 id="h-func">Function settings</h2>
+                  <dl id="dl-settings" class="kv"></dl>
+                </section>
+              </div>
+
+              <section class="card" aria-labelledby="h-perkey">
+                <h2 id="h-perkey">Per-key colours</h2>
+                <p id="perkey-note" class="note"></p>
+                <div id="kb-perkey"></div>
+              </section>
+
+              <section class="card" aria-labelledby="h-remap">
+                <h2 id="h-remap">Key remaps (normal layer)</h2>
+                <div id="remap-list"></div>
+                <p class="note">The Fn layer can't be read back from the keyboard.</p>
+              </section>
+
+              <section class="card" aria-labelledby="h-macros">
+                <h2 id="h-macros">Macros</h2>
+                <div id="macro-list"></div>
+              </section>
+
+              <section class="card" aria-labelledby="h-backup">
+                <h2 id="h-backup">Backup</h2>
+                <p>Saves everything read above as a <code>.json</code> file: the raw bytes plus readable values. Keep it somewhere safe. A later version will be able to restore from it.</p>
+                <div class="row">
+                  <button type="button" id="btn-backup" class="primary" disabled>Download backup</button>
+                  <span id="backup-hint" class="muted"></span>
+                </div>
+                <p class="note">Not included, because the keyboard can't report them: Fn-layer remaps and the screen animation.</p>
+              </section>
+            </div>
+          </div>
+        </div>
+
+        <!-- ============================================================ Screen -->
+        <div role="tabpanel" aria-labelledby="tab-screen" hidden="until-found">
+          <div class="panel">
+            <section class="card">
+              <h2>Screen: GIF upload</h2>
+              <p><strong>Next step.</strong> You'll be able to pick a GIF, crop it to the screen's 240 × 135 pixels in a cropping tool, and upload up to 107 frames over USB.</p>
+              <p class="note">The keyboard can't send its current animation back, so the factory animation can't be backed up. You've agreed to that.</p>
+            </section>
+          </div>
+        </div>
+
+        <!-- ============================================================ Lighting -->
+        <div role="tabpanel" aria-labelledby="tab-lighting" hidden="until-found">
+          <div class="panel">
+            <section class="card">
+              <h2>Lighting</h2>
+              <p><strong>After the screen step.</strong> Effect, colour, brightness, speed and direction, then per-key colours.</p>
+            </section>
+          </div>
+        </div>
+
+        <!-- ============================================================ Keys -->
+        <div role="tabpanel" aria-labelledby="tab-keys" hidden="until-found">
+          <div class="panel">
+            <section class="card">
+              <h2>Keys, macros and settings</h2>
+              <p><strong>Later.</strong> Key remapping on both layers, macros, sleep time, key response and key locks.</p>
+            </section>
+          </div>
+        </div>
+      </div>
     </div>
 
     <aside class="card log-card" aria-labelledby="h-log">
@@ -75,7 +186,7 @@
   </main>
 
   <footer class="foot">
-    Protocol details from <a href="https://github.com/codila125/nova75">codila125/nova75</a> (MIT), which builds on
+    Protocol details and key layout from <a href="https://github.com/codila125/nova75">codila125/nova75</a> (MIT), which builds on
     <a href="https://github.com/parsiya/f108-pro">parsiya/f108-pro</a> (MIT). See <a href="THIRD_PARTY_NOTICES.md">third-party notices</a>.
   </footer>
 </body>

@@ -119,3 +119,55 @@ table.checks { inline-size: 100%; border-collapse: collapse; font-size: .9rem; }
 .copy .tip:not(:empty) { opacity: 1; }
 
 .foot { padding: 0 1.25rem 1.5rem; color: var(--muted); font-size: .8rem; }
+
+/* ---------------------------------------------------------------- tabs */
+.tablist {
+  display: flex; overflow-x: auto; gap: .25rem; margin-block-end: 1rem;
+  border-block-end: 1px solid var(--line); scrollbar-width: none;
+}
+.tablist button {
+  flex: none; position: relative; border: none; border-radius: .45rem .45rem 0 0; background: transparent;
+  color: var(--muted); padding: .5rem .9rem; min-block-size: 2.5rem;
+}
+.tablist button:hover { color: var(--fg); }
+.tablist button[aria-selected="true"] { color: var(--accent); }
+.tablist button[aria-selected="true"]::after {
+  content: ""; position: absolute; inset: auto 0 0; border-block-end: 3px solid var(--accent);
+}
+/* Panels are block siblings with no gap; spacing lives on the inner wrapper so hidden panels take no room */
+.panel { display: grid; gap: 1rem; }
+
+/* ---------------------------------------------------------------- read / readout */
+.row { display: flex; flex-wrap: wrap; gap: .75rem; align-items: center; margin-block-start: .75rem; }
+.progress-wrap { display: flex; gap: .75rem; align-items: center; margin-block-start: .75rem; }
+.progress-wrap progress { inline-size: min(22rem, 100%); accent-color: var(--accent); }
+#read-verdict { margin-block-start: .75rem; }
+.readout { display: grid; gap: 1rem; }
+.grid-3 { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); }
+.kv { display: grid; grid-template-columns: auto 1fr; gap: .3rem .9rem; margin: 0; font-size: .9rem; }
+.kv dt { color: var(--muted); }
+.kv dd { margin: 0; font-weight: 500; }
+.swatch {
+  display: inline-block; inline-size: 1.1em; block-size: 1.1em; vertical-align: -.2em; margin-inline-end: .35em;
+  border-radius: .25em; border: 1px solid var(--line);
+}
+.meter { font-family: var(--mono); letter-spacing: .1em; color: var(--accent); }
+.table-wrap { overflow-x: auto; }
+table.plain { inline-size: 100%; border-collapse: collapse; font-size: .9rem; }
+.plain th, .plain td { text-align: start; padding: .35rem .5rem; border-block-end: 1px solid var(--line); }
+.plain th { color: var(--muted); font-size: .8rem; font-weight: 600; }
+.plain td.mono { font-family: var(--mono); font-size: .8rem; color: var(--muted); }
+.steps li[data-state="done"]::marker { color: var(--ok); }
+
+/* ---------------------------------------------------------------- keyboard drawing */
+.kb { position: relative; inline-size: 100%; max-inline-size: 52rem; margin-block-start: .5rem; }
+.kb-key { position: absolute; padding: .12rem; }
+.kb-key span {
+  display: flex; align-items: center; justify-content: center; block-size: 100%; inline-size: 100%;
+  border-radius: .3rem; font-size: clamp(.45rem, 1.1vw, .7rem); text-align: center; line-height: 1.05;
+  overflow: hidden; border: 1px solid var(--line);
+  background: var(--key-bg, light-dark(#eceef2, #262a31)); color: var(--muted);
+}
+.kb-key[data-lit="dark"] span { color: #fff; border-color: transparent; }
+.kb-key[data-lit="light"] span { color: #111; border-color: transparent; }
+.kb-key[data-marked] span { outline: 2px solid var(--accent); outline-offset: -2px; }
