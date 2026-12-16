@@ -3,16 +3,23 @@
 // and crates/nova75/src/lcd.rs.
 //
 // sendFeature() refuses any packet that isn't one of the begin / apply / read commands below.
-// There are two writes, each only sendable from inside its own method:
-// - the screen upload (04 72), from uploadScreen(), after checking the image buffer against the
-//   documented format and the 107-frame limit;
-// - a built-in lighting effect (04 13 + one data packet + 04 F0), from setLighting(), after
-//   checking the data packet byte by byte (crates/nova75/src/light.rs).
+// Writes are only sendable from inside their own method, after their data has been checked
+// against the documented format (see each module):
+// - the screen upload (04 72), from uploadScreen(): screen.js checkBuffer(), max 107 frames;
+// - a built-in lighting effect (04 13), from setLighting(): lighting.js;
+// - key remaps (04 11 normal layer, 04 27 Fn layer), from setRemap(): remap.js;
+// - macros (04 19, 04 15), from setMacros(): macros.js;
+// - function settings (04 17) and the screen clock (04 28), from setSettings() / setClock():
+//   settings.js.
+// While a write sends its data, sendFeature() accepts only the exact packets that write declared.
 
-import { log, hex } from './log.js?v=2026.12.16-8';
-import { checkBuffer, PAGE_SIZE } from './screen.js?v=2026.12.16-8';
-import { muteInput } from './hid.js?v=2026.12.16-8';
-import { LIGHT_OP, FINALIZE_OP, checkLightPacket } from './lighting.js?v=2026.12.16-8';
+import { log, hex } from './log.js?v=2026.12.16-9';
+import { checkBuffer, PAGE_SIZE } from './screen.js?v=2026.12.16-9';
+import { muteInput } from './hid.js?v=2026.12.16-9';
+import { LIGHT_OP, FINALIZE_OP, checkLightPacket } from './lighting.js?v=2026.12.16-9';
+import { SETTINGS_OP, CLOCK_OP, checkSettingsPacket, checkClockPacket } from './settings.js?v=2026.12.16-9';
+import { REMAP_OP, checkRemapTable } from './remap.js?v=2026.12.16-9';
+import { MACRO_BEGIN_OP, MACRO_OP, checkMacroBuffer } from './macros.js?v=2026.12.16-9';
 
 /** Delay after every send and every read, from the vendor config (`cmd_delaytime`). */
 export const DELAY_MS = 35;
@@ -45,7 +52,13 @@ const OP_NAME = {
   0x16: 'read function settings',
   0x18: 'begin transaction',
   0x22: 'read per-key colours',
+  0x11: 'key remaps (normal layer)',
   0x13: 'lighting effect',
+  0x15: 'macro upload',
+  0x17: 'function settings',
+  0x19: 'begin macro upload',
+  0x27: 'key remaps (Fn layer)',
+  0x28: 'screen clock',
   0x72: 'screen upload header',
   0xf0: 'finalize',
 };
@@ -89,8 +102,8 @@ export class Nova75 {
     this.dev = dev;
     this.queue = Promise.resolve();
     this.noted65 = false;
-    this.writeOps = new Set(); // filled only inside uploadScreen() and setLighting()
-    this.lightData = false; // true only while setLighting() sends its data packet
+    this.writeOps = new Set(); // commands a write method allows, only while it runs
+    this.pending = null; // the exact data packets a write method is sending, in order
   }
 
   /** Run `fn` with the device to itself: transactions never interleave. */
@@ -102,13 +115,14 @@ export class Nova75 {
 
   async sendFeature(p, what) {
     if (p.length !== 64) throw new ProtocolError(`refusing to send a ${p.length}-byte packet`);
-    if (this.lightData) {
-      // The lighting data packet has no 04 header; it is only accepted inside setLighting().
-      const problems = checkLightPacket(p);
-      if (!this.writeOps.has(LIGHT_OP) || problems.length) {
-        log('ERROR', `blocked a lighting packet: ${problems.join('; ') || 'not inside a lighting write'}; nothing sent`, { iface: 'cfg' });
-        throw new ProtocolError('blocked an unexpected lighting packet');
+    if (this.pending) {
+      // Data packets have no 04 header; only the next packet the running write declared is accepted.
+      const next = this.pending[0];
+      if (!next || !this.writeOps.size || next.some((b, i) => b !== p[i])) {
+        log('ERROR', 'blocked a data packet that the running write didn’t declare; nothing sent', { iface: 'cfg', bytes: p });
+        throw new ProtocolError('blocked an unexpected data packet');
       }
+      this.pending.shift();
     } else if (p[0] !== 0x04 || !(ALLOWED_OPS.has(p[1]) || this.writeOps.has(p[1]))) {
       log('ERROR', `blocked: ${hex(p.subarray(0, 2))} is not an allowed command here; nothing sent`, { iface: 'cfg' });
       throw new ProtocolError('blocked a command this page doesn’t send');
@@ -155,12 +169,12 @@ export class Nova75 {
    * Begin a transaction. A reply of 04 18 00 ff means the keyboard is busy (seen on a real board
    * right after a full read); wait and ask again a few times before giving up.
    */
-  async begin() {
-    const what = opName(OP.BEGIN);
+  async begin(op = OP.BEGIN) {
+    const what = opName(op);
     for (let attempt = 0; ; attempt++) {
-      const reply = await this.query(command(OP.BEGIN), what);
+      const reply = await this.query(command(op), what);
       if (reply[3] === 0x01) return reply;
-      const busy = reply[0] === 0x04 && reply[1] === OP.BEGIN && reply[3] === 0xff;
+      const busy = reply[0] === 0x04 && reply[1] === op && reply[3] === 0xff;
       if (!busy) throw new ProtocolError(`no ACK for ${what}: reply starts ${hex(reply.subarray(0, 8))}`);
       if (attempt >= BUSY_WAITS_MS.length) {
         throw new ProtocolError(`the keyboard stayed busy (reply ${hex(reply.subarray(0, 4))}) after ${attempt + 1} tries`, { busy: true });
@@ -232,31 +246,47 @@ export class Nova75 {
   }
 
   /**
-   * Set a built-in lighting effect: 04 18 → 04 13 (byte 8 = 01, ACK) → data packet (no reply)
-   * → 04 02 (ACK) → 04 F0 (no reply), as in nova75's light::send(). Once begun, the transaction is
-   * always closed with 04 02; 04 F0 is only sent when everything before it succeeded.
-   * @param {Uint8Array} packet from buildLightPacket()
+   * One write transaction, as in nova75's send() functions:
+   *   opener (04 18 begin, or 04 19 for macros; busy replies retried) → 04 <op> (ACK required)
+   *   → data packets (the reply read after the last one if `readLast`) → 04 02 (ACK)
+   *   → optional 04 F0 (`finalize`: 'send' or 'query').
+   * Once opened, the transaction is always closed with 04 02. 04 F0 is only sent on success.
+   * Only `op` (and 04 F0) can be sent, and only the packets in `data`, in order.
+   * @returns the reply read after the last data packet, if `readLast`
    */
-  setLighting(packet) {
+  #write({ what, problems, op, byte2 = 0, byte8, data, readLast = false, finalize = null, opener = OP.BEGIN }) {
     return this.exclusive(async () => {
-      const problems = checkLightPacket(packet);
       if (problems.length) {
-        log('ERROR', `refusing to set lighting: ${problems.join('; ')}`, { iface: 'cfg' });
-        throw new ProtocolError(`refusing to set lighting: ${problems.join('; ')}`);
+        log('ERROR', `refusing to send ${what}: ${problems.join('; ')}`, { iface: 'cfg' });
+        throw new ProtocolError(`refusing to send ${what}: ${problems.join('; ')}`);
       }
-      log('INFO', `── lighting effect: ${hex(packet.subarray(0, 16))} ──`, { iface: 'cfg' });
-      await this.begin();
-      let failure;
+      const chunks = [];
+      for (let i = 0; i < data.length; i += 64) chunks.push(data.slice(i, i + 64));
+      log('INFO', `── ${what}: ${chunks.length} data packet(s) ──`, { iface: 'cfg' });
+      this.writeOps = new Set([opener]);
       try {
-        this.writeOps = new Set([LIGHT_OP]);
-        await this.command(command(LIGHT_OP, 0, 0x01), opName(LIGHT_OP));
-        this.lightData = true;
-        await this.sendFeature(packet, 'lighting data');
-        await sleep(DELAY_MS);
+        await this.begin(opener);
+      } finally {
+        this.writeOps = new Set();
+      }
+      let failure;
+      let reply = null;
+      try {
+        this.writeOps = new Set([op]);
+        await this.command(command(op, byte2, byte8), opName(op));
+        this.pending = chunks.slice();
+        for (let i = 0; i < chunks.length; i++) {
+          await this.sendFeature(chunks[i], `${what} data ${i + 1}/${chunks.length}`);
+          await sleep(DELAY_MS);
+        }
+        if (readLast) {
+          reply = await this.getFeature(`reply to ${what} data`);
+          await sleep(DELAY_MS);
+        }
       } catch (err) {
         failure = err;
       } finally {
-        this.lightData = false;
+        this.pending = null;
         this.writeOps = new Set();
       }
       try {
@@ -265,13 +295,56 @@ export class Nova75 {
         failure ??= err;
       }
       if (failure) throw failure;
-      this.writeOps = new Set([FINALIZE_OP]);
-      try {
-        await this.sendFeature(command(FINALIZE_OP), opName(FINALIZE_OP));
-        await sleep(DELAY_MS);
-      } finally {
-        this.writeOps = new Set();
+      if (finalize) {
+        this.writeOps = new Set([FINALIZE_OP]);
+        try {
+          if (finalize === 'query') await this.query(command(FINALIZE_OP), opName(FINALIZE_OP));
+          else {
+            await this.sendFeature(command(FINALIZE_OP), opName(FINALIZE_OP));
+            await sleep(DELAY_MS);
+          }
+        } finally {
+          this.writeOps = new Set();
+        }
       }
+      return reply;
+    });
+  }
+
+  /** Built-in lighting effect (light.rs): data with no reply, then 04 F0. */
+  setLighting(packet) {
+    return this.#write({ what: 'lighting effect', problems: checkLightPacket(packet), op: LIGHT_OP, byte8: 0x01, data: packet, finalize: 'send' });
+  }
+
+  /** Function settings (settings.rs): 04 17 with byte 2 = 01, data with no reply. */
+  setSettings(packet) {
+    return this.#write({ what: 'function settings', problems: checkSettingsPacket(packet), op: SETTINGS_OP, byte2: 0x01, byte8: 0x01, data: packet });
+  }
+
+  /** Screen clock (clock.rs): the keyboard echoes the time packet; the echo is returned. */
+  setClock(packet) {
+    return this.#write({ what: 'screen clock', problems: checkClockPacket(packet), op: CLOCK_OP, byte8: 0x01, data: packet, readLast: true });
+  }
+
+  /**
+   * Key remaps for one layer (remap.rs): 9 packets, reply after the last, then 04 F0 with a reply.
+   * @param {'normal'|'fn'} layer
+   * @param {Uint8Array} table from buildRemapTable()
+   * @param {Uint8Array|null} kept the table read back from the keyboard (normal layer), whose
+   *   existing slots may be sent back unchanged
+   */
+  setRemap(layer, table, kept = null) {
+    return this.#write({
+      what: `key remaps (${layer === 'fn' ? 'Fn' : 'normal'} layer)`, problems: checkRemapTable(table, kept),
+      op: REMAP_OP[layer], byte8: 0x09, data: table, readLast: true, finalize: 'query',
+    });
+  }
+
+  /** Every macro at once (macros.rs): opened with 04 19 instead of 04 18. */
+  setMacros(buffer) {
+    return this.#write({
+      what: 'macros', problems: checkMacroBuffer(buffer), opener: MACRO_BEGIN_OP,
+      op: MACRO_OP, byte8: buffer.length / 64, data: buffer, readLast: true,
     });
   }
 

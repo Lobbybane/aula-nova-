@@ -1,9 +1,9 @@
 // Read everything the keyboard can report, check it against the docs, and build a backup file.
 // Read-only: only begin (04 18), apply (04 02) and the six read commands are sent.
 
-import { log, hex } from './log.js?v=2026.12.16-8';
-import { OP } from './protocol.js?v=2026.12.16-8';
-import { parseInfo, parseSettings, parseLighting, parsePerKey, parseRemap, parseMacros } from './parse.js?v=2026.12.16-8';
+import { log, hex } from './log.js?v=2026.12.16-9';
+import { OP } from './protocol.js?v=2026.12.16-9';
+import { parseInfo, parseSettings, parseLighting, parsePerKey, parseRemap, parseMacros } from './parse.js?v=2026.12.16-9';
 
 /** In order: identity first, so a wrong answer stops everything after it. */
 export const SECTIONS = [
