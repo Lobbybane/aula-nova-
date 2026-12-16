@@ -6,9 +6,9 @@
 // The one write is the screen upload (04 72), which only uploadScreen() can send, after checking
 // the image buffer against the documented format and the 107-frame limit.
 
-import { log, hex } from './log.js?v=2026.12.16-5';
-import { checkBuffer, PAGE_SIZE } from './screen.js?v=2026.12.16-5';
-import { muteInput } from './hid.js?v=2026.12.16-5';
+import { log, hex } from './log.js?v=2026.12.16-6';
+import { checkBuffer, PAGE_SIZE } from './screen.js?v=2026.12.16-6';
+import { muteInput } from './hid.js?v=2026.12.16-6';
 
 /** Delay after every send and every read, from the vendor config (`cmd_delaytime`). */
 export const DELAY_MS = 35;

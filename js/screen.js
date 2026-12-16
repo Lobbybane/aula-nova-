@@ -48,6 +48,20 @@ export function pickFrames(durations, mode = 'spread', max = MAX_FRAMES) {
   });
 }
 
+/**
+ * The order frames play in, before the 107-frame limit: source frames `from`..`to` (inclusive),
+ * played forwards, backwards, or forwards then back ('bounce', without repeating the end frames).
+ * @returns {{src: number, ms: number}[]}
+ */
+export function sequence(durations, { from = 0, to = durations.length - 1, direction = 'forward' } = {}) {
+  const lo = Math.max(0, Math.min(from, to)), hi = Math.min(durations.length - 1, Math.max(from, to));
+  const fwd = [];
+  for (let i = lo; i <= hi; i++) fwd.push({ src: i, ms: durations[i] });
+  if (direction === 'reverse') return fwd.reverse();
+  if (direction === 'bounce' && fwd.length > 2) return fwd.concat(fwd.slice(1, -1).reverse());
+  return fwd;
+}
+
 /** Delay byte for a frame: 20 ms units, kept within the official driver's 30–500 ms. */
 export const delayByte = (ms) => Math.max(1, Math.round(Math.min(MAX_MS, Math.max(MIN_MS, ms)) / 20));
 
@@ -61,6 +75,23 @@ export function packRgb565(rgba, out, at) {
     out[j] = v & 0xff;
     out[j + 1] = v >> 8;
   }
+}
+
+// 4 × 4 ordered-dither thresholds (Bayer).
+const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+
+/**
+ * Ordered dithering for RGB565 (in place): nudges each pixel by a position-dependent fraction of
+ * one colour step, so gradients turn into fine patterns instead of visible bands.
+ */
+export function dither(rgba, width = WIDTH) {
+  for (let i = 0, p = 0; i < rgba.length; i += 4, p++) {
+    const t = (BAYER[((Math.floor(p / width) & 3) << 2) | (p % width & 3)] + 0.5) / 16;
+    rgba[i] = Math.min(255, Math.floor(rgba[i] + t * 8));
+    rgba[i + 1] = Math.min(255, Math.floor(rgba[i + 1] + t * 4));
+    rgba[i + 2] = Math.min(255, Math.floor(rgba[i + 2] + t * 8));
+  }
+  return rgba;
 }
 
 /** Reduce RGBA pixels to the colours RGB565 can show (in place), for an honest preview. */

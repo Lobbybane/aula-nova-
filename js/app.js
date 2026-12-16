@@ -2,18 +2,18 @@
 // GIF upload. Details view (#/details): safety checks, raw readings and the packet log.
 // The only write is the screen upload, and only once the identity checks and reads have passed.
 
-import { initLog, log, logText, clearLog, hex16 } from './log.js?v=2026.12.16-5';
-import { describe, logDescription, openVendorInterfaces, collectionText, roleOf, ROLE_LABEL } from './hid.js?v=2026.12.16-5';
-import { EXPECTED, evaluate } from './identity.js?v=2026.12.16-5';
-import { Nova75 } from './protocol.js?v=2026.12.16-5';
-import { readAll, buildBackup, SECTIONS } from './reads.js?v=2026.12.16-5';
-import { renderKeyboard, rainbowAt } from './keyboard.js?v=2026.12.16-5';
-import { KEY_BY_INDEX, keyName } from './layout.js?v=2026.12.16-5';
-import { USER_LIGHT } from './parse.js?v=2026.12.16-5';
-import { initScreenView, update as updateScreenView } from './screen-view.js?v=2026.12.16-5';
+import { initLog, log, logText, clearLog, hex16 } from './log.js?v=2026.12.16-6';
+import { describe, logDescription, openVendorInterfaces, collectionText, roleOf, ROLE_LABEL } from './hid.js?v=2026.12.16-6';
+import { EXPECTED, evaluate } from './identity.js?v=2026.12.16-6';
+import { Nova75 } from './protocol.js?v=2026.12.16-6';
+import { readAll, buildBackup, SECTIONS } from './reads.js?v=2026.12.16-6';
+import { renderKeyboard, rainbowAt } from './keyboard.js?v=2026.12.16-6';
+import { KEY_BY_INDEX, keyName } from './layout.js?v=2026.12.16-6';
+import { USER_LIGHT } from './parse.js?v=2026.12.16-6';
+import { initScreenView, update as updateScreenView } from './screen-view.js?v=2026.12.16-6';
 
 /** Release version: stamped by tools/release.sh into every file URL, and shown in the footer. */
-const RELEASE = '2026.12.16-5';
+const RELEASE = '2026.12.16-6';
 
 const $ = (sel) => document.querySelector(sel);
 
