@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>NOVA75 Configurator (unofficial)</title>
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="js/app.js"></script>
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <h1>NOVA75 Configurator</h1>
+      <p class="sub">Unofficial. Not affiliated with AULA. Version 1 · step 1 of 4</p>
+    </div>
+    <div class="actions">
+      <span id="status" class="pill" data-state="idle">Not connected</span>
+      <button type="button" id="btn-connect" class="primary">Connect keyboard</button>
+      <button type="button" id="btn-forget" hidden>Forget device</button>
+    </div>
+  </header>
+
+  <div id="unsupported" class="banner bad" hidden></div>
+
+  <main class="layout">
+    <div class="main-col">
+      <section class="card" aria-labelledby="h-steps">
+        <h2 id="h-steps">Build plan</h2>
+        <ol class="steps">
+          <li data-state="current"><strong>Connect</strong> and show the device ID and interfaces. <em>Sends nothing to the keyboard.</em></li>
+          <li data-state="todo"><strong>Read</strong> current settings and lighting (read-only). <em>Not built yet.</em></li>
+          <li data-state="todo"><strong>Export</strong> a backup file. <em>Not built yet.</em></li>
+          <li data-state="todo"><strong>Lighting</strong>: effect, colour, brightness, speed. <em>Not built yet; needs your OK on step 2.</em></li>
+        </ol>
+      </section>
+
+      <section class="card" aria-labelledby="h-verdict">
+        <h2 id="h-verdict">Safety check</h2>
+        <div id="verdict" class="banner neutral">Connect the keyboard with a USB cable, then click <strong>Connect keyboard</strong>.</div>
+        <p class="note">Writing is <strong>disabled</strong> in this version, whatever the check says. Firmware flashing is not part of this tool.</p>
+      </section>
+
+      <section class="card" aria-labelledby="h-identity">
+        <h2 id="h-identity">Device identity</h2>
+        <table class="checks">
+          <thead><tr><th scope="col">Check</th><th scope="col">Expected (docs)</th><th scope="col">This device</th><th scope="col">Result</th></tr></thead>
+          <tbody id="identity-rows"><tr><td colspan="4" class="muted">No device yet.</td></tr></tbody>
+        </table>
+        <p class="note">Firmware version isn't visible to the browser until the keyboard is asked for it, which comes in step 2.</p>
+      </section>
+
+      <section class="card" aria-labelledby="h-ifaces">
+        <h2 id="h-ifaces">Interfaces the browser can see</h2>
+        <p class="note">The browser hides the standard keyboard collections, so you'll normally see the two vendor interfaces (configuration and screen) plus the media/mouse one.</p>
+        <div id="iface-list" class="ifaces"><p class="muted">No device yet.</p></div>
+      </section>
+    </div>
+
+    <aside class="card log-card" aria-labelledby="h-log">
+      <div class="log-head">
+        <h2 id="h-log">Log</h2>
+        <span id="log-count" class="muted">0 entries</span>
+        <div class="log-tools">
+          <span class="copy">
+            <button type="button" id="btn-copy-log" command="--copy-log" commandfor="log-list">Copy</button>
+            <span class="tip" role="status"></span>
+          </span>
+          <button type="button" id="btn-save-log">Save .txt</button>
+          <button type="button" id="btn-clear-log">Clear</button>
+        </div>
+      </div>
+      <p class="note">Every packet sent (TX) and received (RX), plus connection events. Copy it and paste it to me if something looks wrong.</p>
+      <ol id="log-list" class="log" tabindex="0" aria-label="Packet log"></ol>
+    </aside>
+  </main>
+
+  <footer class="foot">
+    Protocol details from <a href="https://github.com/codila125/nova75">codila125/nova75</a> (MIT), which builds on
+    <a href="https://github.com/parsiya/f108-pro">parsiya/f108-pro</a> (MIT). See <a href="THIRD_PARTY_NOTICES.md">third-party notices</a>.
+  </footer>
+</body>
+</html>
