@@ -4,7 +4,7 @@
 // Version 1 step 2 is READ-ONLY. sendFeature() refuses any packet that isn't one of the
 // begin / apply / read commands below, so nothing this file sends can change the keyboard.
 
-import { log, hex } from './log.js';
+import { log, hex } from './log.js?v=2026.12.16-4';
 
 /** Delay after every send and every read, from the vendor config (`cmd_delaytime`). */
 export const DELAY_MS = 35;
