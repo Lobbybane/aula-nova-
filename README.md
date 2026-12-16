@@ -5,17 +5,17 @@ plain HTML, CSS and JavaScript with no build step and no dependencies.
 
 > Unofficial. Not affiliated with or endorsed by AULA. Use at your own risk.
 
-## Status: version 1, step 1 of 4
+## Status: version 1, step 2
 
 | Step | What | State |
 |---|---|---|
-| 1 | Connect over USB, show the device ID and interfaces | **built. Sends nothing to the keyboard** |
-| 2 | Read current settings and lighting (read-only) | next |
-| 3 | Export a backup file | later |
-| 4 | Lighting effect, colour, brightness, speed | after the reads are confirmed on hardware |
+| 1 | Connect over USB, show the device ID and interfaces | done; confirmed on a real NOVA75 (Windows) |
+| 2 | Read the current settings and lighting, and download a backup | **built; read-only** |
+| 3 | Screen: upload a GIF, cropped to 240 × 135, up to 107 frames | next |
+| 4 | Lighting: effect, colour, brightness, speed | after the screen |
+| 5 | Keys, macros and function settings, as in the official driver | later |
 
-Not planned for version 1: firmware flashing (never), screen uploads (later,
-and capped at 107 frames), key remaps and macros.
+Firmware flashing will never be part of this tool.
 
 ## Safety rules built in
 
@@ -30,8 +30,13 @@ and capped at 107 frames), key remaps and macros.
   variant, and the app stops in the same way.
 - If the keyboard is in firmware-update (ISP) mode (`0C45:7140` / `0C45:7141`),
   the app doesn't open it at all.
-- Step 1 only opens the two vendor interfaces so that it can log anything the
-  keyboard sends. It never transmits.
+- This version can't change the keyboard. The protocol layer refuses any packet
+  except begin (`04 18`), apply (`04 02`) and the six read commands (`04 05`,
+  `04 16`, `04 12`, `04 22`, `04 10`, `04 14`). Every read is closed with
+  `04 02`, even if it fails, so the keyboard isn't left in an open transaction.
+- Each reply is checked against the documented format, such as trailers, value
+  ranges and the VID/PID in the device info. The reads stop at the first reply
+  that doesn't match, and writes will stay locked.
 
 ## Use it
 
@@ -76,6 +81,13 @@ sudo udevadm control --reload-rules && sudo udevadm trigger
 
 Then unplug the keyboard, plug it back in and reload the page.
 
+## Backup file
+
+**Current settings → Download backup** saves a `.json` file. For each section
+it holds the raw bytes (one hex line per 64-byte packet) and the decoded
+values. The keyboard can't report the Fn-layer remaps or the screen animation,
+so the file doesn't include them.
+
 ## Log panel
 
 Every packet sent (TX) and received (RX), connection events, descriptor
@@ -88,6 +100,10 @@ The saved text includes your browser's user-agent string.
 - `js/app.js`: UI and connection flow
 - `js/identity.js`: expected identity (from DEVICE.md) and the checks
 - `js/hid.js`: interface and report-descriptor summaries (sends nothing)
+- `js/protocol.js`: feature-report transport, 35 ms pacing, framed reads (read-only allow-list)
+- `js/parse.js`: decoders and format checks for each read
+- `js/reads.js`: runs the reads in order and builds the backup file
+- `js/layout.js`, `js/keyboard.js`: the 80-key layout and the keyboard drawing
 - `js/log.js`: the packet log
 
 ## Credits
