@@ -1,7 +1,7 @@
 // Draws the NOVA75. Key centres come from the official driver's layout (via nova75), on a grid
 // 16 key-units wide; the screen sits in the top-right corner beside F12.
 
-import { KEYS } from './layout.js?v=2026.12.16-5';
+import { KEYS } from './layout.js?v=2026.12.16-6';
 
 const BOARD_W = 16;
 const ROW_TOP = [0, 1.25, 2.25, 3.25, 4.25, 5.25];

@@ -29,12 +29,19 @@ picture on the keyboard's 240 × 135 screen:
 1. Choose or drop a GIF, PNG, JPEG or WebP file. It is decoded in the browser
    (WebCodecs `ImageDecoder`), so the file never leaves your computer.
 2. Crop it: drag to move it and scroll or use the slider to zoom. The bright
-   box is exactly the 240 × 135 screen, and it is always filled. The preview
-   beside it plays at the real speed, in the screen's 16-bit colour.
-3. GIFs longer than 107 frames are trimmed, either to 107 frames spread across
-   the whole animation (the default; one loop keeps its length) or to the
-   first 107. You can also slow it down or speed it up. Frame times are kept
-   within the official driver's 30–500 ms.
+   box is exactly the 240 × 135 screen. Turn it left or right, mirror or flip
+   it, and choose **Fill the screen** (crop) or **Show the whole picture**
+   (with a background colour of your choice). The preview beside it plays at
+   the real speed, in the screen's 16-bit colour.
+3. Look: brightness, contrast and colour (saturation) sliders; **Sharp
+   pixels** for pixel art; **Smooth gradients** adds ordered dithering so
+   gradients don't band on the 16-bit screen.
+   Frames and timing: choose the start and end frame, play forwards,
+   backwards or back and forth, and either keep the GIF's own timing at ¼× to
+   4× speed or give every frame the same time (30–500 ms). If the result is
+   over 107 frames it is trimmed, either to 107 spread across the whole
+   animation (the default; one loop keeps its length) or to the first 107.
+   Frame times stay within the official driver's 30–500 ms.
 4. **Upload to keyboard** asks for confirmation, then sends it. A full-length
    GIF is 1,693 blocks of 4 KB. After the upload the keyboard saves it, showing
    a progress bar on its screen. If your picture doesn't appear, switch the
@@ -143,7 +150,7 @@ script files are mixed can look as if nothing changed. Before each merge, stamp
 a new version:
 
 ```bash
-tools/release.sh 2026.12.16-5
+tools/release.sh 2026.12.16-6
 ```
 
 This adds `?v=<version>` to the stylesheet, the entry script and every module
