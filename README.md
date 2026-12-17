@@ -98,6 +98,27 @@ Per-key colours and real-time lighting are not part of this tool yet.
   that the sleep timer and the locks take effect on a NOVA75, so check after
   saving.
 
+**Home keyboard.** The keyboard picture plays the lighting effect read from
+the keyboard (a rough preview; a keyboard still on its factory setting shows
+the factory rainbow wave), and its screen shows the last picture sent from this
+browser. That picture is kept in the browser (IndexedDB) and never leaves it;
+**Forget this picture** on the Screen card removes it. The keyboard can't send
+its screen back, so if it was changed another way the picture may be out of
+date. **Pause animation** stops both; they start paused if your system asks for
+reduced motion.
+
+**Light and dark.** The page follows your system's light or dark setting. The
+**Light mode** / **Dark mode** button at the top switches to the other one and
+remembers it in this browser; switching back to match your system clears the
+choice, so the page follows the system again.
+
+**Connecting.** Once you've picked the keyboard, the page connects by itself
+on reload and when the keyboard is plugged back in, as long as the browser
+still has permission. The NOVA75 has no USB serial number (`iSerialNumber = 0`
+in nova75's DEVICE.md), and Chrome and Edge only remember devices with one, so
+after unplugging the keyboard or restarting the browser you have to click
+**Connect** and pick it again.
+
 **Technical details** (top right, or `#/details`) has the safety checks, the
 check result for each read, the USB interfaces, remaps and macros, and the
 packet log with **Copy** and **Save .txt**.
@@ -233,7 +254,7 @@ script files are mixed can look as if nothing changed. Before each merge, stamp
 a new version:
 
 ```bash
-tools/release.sh 2026.12.16-9
+tools/release.sh 2026.12.17-1
 ```
 
 This adds `?v=<version>` to the stylesheet, the entry script and every module
@@ -262,7 +283,9 @@ The saved text includes your browser's user-agent string.
 - `js/cropper.js`: the crop editor
 - `js/screen-view.js`: the Screen page
 - `js/lighting.js`: the built-in effects, the lighting packet and its checks
-- `js/lighting-view.js`: the Lighting page and its preview
+- `js/lighting-view.js`: the Lighting page
+- `js/light-preview.js`: the simulated effect preview (Lighting page and home keyboard)
+- `js/last-screen.js`: remembers the last picture sent, in the browser
 - `js/remap.js`, `js/macros.js`: key slots and the macro format, with their checks
 - `js/keys-view.js`: the Keys and macros page
 - `js/settings.js`, `js/settings-view.js`: settings and clock packets, and the Settings page

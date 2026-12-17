@@ -94,11 +94,14 @@ body > .notice { margin: 1rem clamp(1rem, 3vw, 2rem) 0; }
 .caption strong { color: var(--fg); }
 .stage-actions { display: flex; gap: .5rem; flex-wrap: wrap; justify-content: center; }
 .stage .notice { max-inline-size: 40rem; inline-size: 100%; }
+#connect-note { max-inline-size: 36rem; text-align: center; margin: 0; text-wrap: pretty; }
 
 .cards { display: grid; gap: 1rem; margin-block-start: 1rem; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); }
 .card { background: var(--surface); border-radius: var(--radius); padding: 1.1rem 1.2rem; box-shadow: var(--shadow); min-inline-size: 0; }
 .feature { display: flex; flex-direction: column; gap: .75rem; }
 .feature > button { align-self: start; margin-block-start: auto; }
+.card-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-block-start: auto; }
+.card-actions > .button { margin-block-start: 0; }
 .feature-head { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
 .tag.new { background: var(--accent); color: var(--accent-fg); }
 .tag { font-size: .75rem; padding: .1rem .55rem; border-radius: 999px; background: var(--bg); color: var(--muted); white-space: nowrap; }
@@ -330,4 +333,22 @@ button.kb-key[aria-pressed="true"] span { outline: 2px solid var(--accent); outl
 @media (prefers-reduced-motion: reduce) {
   .chip[data-state="busy"] .dot { animation: none; }
   .kb-key span { transition: none; }
+}
+
+/* Light / dark: the <meta name="color-scheme"> (set by the toggle) wins over the system setting. */
+:root:has(> head > meta[name="color-scheme"][content="dark"]) { color-scheme: dark; }
+:root:has(> head > meta[name="color-scheme"][content="light"]) { color-scheme: light; }
+
+/* The toggle names the scheme it switches to (moon: to dark; sun: to light), depending on the
+   scheme shown now: the stored choice if any, else the system setting. */
+.theme-toggle { min-block-size: 2.25rem; padding-inline: .7rem; font-size: .9rem; color: var(--muted); }
+.theme-toggle::before { content: "\263E\FE0E"; content: "\263E\FE0E" / ""; margin-inline-end: .35rem; }
+.theme-toggle .to-light { display: none; }
+:root:has(> head > meta[name="color-scheme"][content="dark"]) .theme-toggle::before { content: "\2600\FE0E"; content: "\2600\FE0E" / ""; }
+:root:has(> head > meta[name="color-scheme"][content="dark"]) .theme-toggle .to-light { display: inline; }
+:root:has(> head > meta[name="color-scheme"][content="dark"]) .theme-toggle .to-dark { display: none; }
+@media (prefers-color-scheme: dark) {
+  :root:not(:has(> head > meta[name="color-scheme"][content="light"])) .theme-toggle::before { content: "\2600\FE0E"; content: "\2600\FE0E" / ""; }
+  :root:not(:has(> head > meta[name="color-scheme"][content="light"])) .theme-toggle .to-light { display: inline; }
+  :root:not(:has(> head > meta[name="color-scheme"][content="light"])) .theme-toggle .to-dark { display: none; }
 }
