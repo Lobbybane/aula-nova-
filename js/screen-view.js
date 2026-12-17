@@ -5,12 +5,14 @@
 // Every option here only changes the pixels and frame times that are prepared in the browser.
 // The upload itself (protocol.js uploadScreen) and its checks are the same whatever is chosen.
 
-import { log } from './log.js?v=2026.12.17-1';
-import { openMedia, MediaError, timingTest } from './media.js?v=2026.12.17-1';
-import { Cropper, drawCropped, orientInto, turnedSize, MAX_ZOOM } from './cropper.js?v=2026.12.17-1';
+import { log } from './log.js?v=2026.12.17-2';
+import { openMedia, MediaError, timingTest } from './media.js?v=2026.12.17-2';
+import { Cropper, drawCropped, orientInto, turnedSize, MAX_ZOOM } from './cropper.js?v=2026.12.17-2';
 import {
   WIDTH, HEIGHT, MAX_FRAMES, MIN_MS, MAX_MS, PAGE_SIZE, pagesFor, pickFrames, sequence, shownMs, quantize, dither, buildBuffer,
-} from './screen.js?v=2026.12.17-1';
+  framesFromBuffer,
+} from './screen.js?v=2026.12.17-2';
+import { addSent, listGifs, getBuffer, deleteGif, migrateOld } from './gif-history.js?v=2026.12.17-2';
 
 const $ = (sel) => document.querySelector(sel);
 const $$ = (sel) => [...document.querySelectorAll(sel)];
@@ -24,7 +26,7 @@ const SPEED_TEXT = ['¼×', '⅓×', '½×', '⅔×', '¾×', '1× (as in the GI
 const LOOK_DEFAULTS = { rotate: 0, flipH: false, flipV: false, fit: 'fill', background: '#000000', brightness: 100, contrast: 100, saturation: 100, sharp: false, dither: false };
 const TIMING_DEFAULTS = { direction: 'forward', timing: 'gif', speed: 5, fixedMs: 100, trim: 'spread' };
 
-let ctx; // { context(), setBusy(on, what), onUploaded(result) } from app.js
+let ctx; // { context(), setBusy(on, what), onUploaded(result), onHistory(list, currentId) } from app.js
 let media = null;
 let cropper;
 let opts = { ...LOOK_DEFAULTS, ...TIMING_DEFAULTS, from: 0, to: 0 };
@@ -33,6 +35,8 @@ let playToken = 0;
 let playing = !reducedMotion.matches;
 let uploading = false;
 let measuredMsPerPage = 0;
+let history = []; // remembered GIFs (gif-history.js), most recently sent first
+const CURRENT_KEY = 'nova75.screenId'; // the remembered GIF last sent to the keyboard
 
 const work = document.createElement('canvas'); // 240 × 135 scratch canvas
 work.width = WIDTH;
@@ -55,6 +59,7 @@ export function initScreenView(hooks) {
     const file = e.dataTransfer.files[0];
     if (file) loadFile(file);
   });
+  setupHistory();
   $('#btn-timing-test').addEventListener('click', () => loadFile({ name: 'Timing test' }, timingTest()));
 
   // Crop
@@ -96,6 +101,20 @@ export function initScreenView(hooks) {
   update();
 }
 
+/** Load the remembered GIFs (moving over the one picture an older release kept). */
+export async function loadHistory() {
+  try {
+    if (await migrateOld()) {
+      const [first] = await listGifs();
+      if (first) setCurrent(first.id);
+      log('INFO', 'screen: moved the remembered picture into Your GIFs');
+    }
+  } catch (err) {
+    log('WARN', `screen: couldn’t move the remembered picture: ${err.message}`);
+  }
+  await refreshHistory();
+}
+
 /** Called by app.js whenever the keyboard's state changes. */
 export function update() {
   if (!ctx) return;
@@ -108,6 +127,7 @@ export function update() {
   $('#upload-blocked').hidden = !reason;
   for (const el of $$('#view-screen input, #view-screen select, #view-screen .step button:not(#btn-upload):not(#btn-play)')) el.disabled = uploading;
   $('#drop').toggleAttribute('data-disabled', uploading);
+  updateHistoryControls();
 }
 
 // ------------------------------------------------------------------ loading
@@ -334,7 +354,6 @@ async function upload() {
   bar.value = 0;
 
   const name = $('#file-name').textContent;
-  const shown = []; // what the keyboard will show, for the picture on the home page
   const scratch = document.createElement('canvas');
   try {
     // 1. Draw every chosen frame at 240 × 135 with the crop and look.
@@ -343,8 +362,6 @@ async function upload() {
       label.textContent = `Preparing frame ${i + 1} of ${selection.length}…`;
       const img = finalPixels(await preparedFrame(selection[i].index, scratch));
       frames.push({ rgba: img.data.slice(), ms: selection[i].ms });
-      quantize(img.data);
-      shown.push({ image: img, ms: shownMs(selection[i].ms) });
       bar.value = (i + 1) / selection.length * 0.05;
     }
     const buffer = buildBuffer(frames);
@@ -352,23 +369,11 @@ async function upload() {
     log('INFO', `screen: built ${frames.length} frame(s) from "${name}", ${buffer.length / PAGE_SIZE} pages; crop scale ${cr.s.toFixed(3)} at (${cr.ox.toFixed(1)}, ${cr.oy.toFixed(1)}); options ${describeOptions()}`);
 
     // 2. Send it.
-    const live = ctx.context();
-    if (!live.ready) throw new Error(live.reason || 'the keyboard is no longer ready');
-    const t0 = performance.now();
-    const result = await live.kb.uploadScreen(live.lcd, buffer, (sent, total) => {
-      bar.value = 0.05 + (sent / total) * 0.95;
-      const rate = (performance.now() - t0) / sent;
-      const left = Math.max(0, Math.round(((total - sent) * rate) / 1000));
-      label.textContent = `Uploading… ${fmt(sent)} of ${fmt(total)} blocks · ${left > 59 ? `about ${Math.ceil(left / 60)} min` : `${left} s`} left`;
-    });
-    measuredMsPerPage = (performance.now() - t0) / result.pages;
-    log('INFO', `screen: upload took ${((performance.now() - t0) / 1000).toFixed(1)} s (${measuredMsPerPage.toFixed(0)} ms per page)`);
-    setStatus('ok', 'Uploaded. The keyboard now saves it: its screen shows a progress bar, then your GIF plays. If it doesn’t appear, switch the screen to its custom picture with the knob or the screen menu.');
-    ctx.onUploaded({ name, frames: shown });
+    const kept = await sendBuffer(buffer, name, bar, label, 0.05);
+    setStatus('ok', `Uploaded. The keyboard now saves it: its screen shows a progress bar, then your GIF plays. If it doesn’t appear, switch the screen to its custom picture with the knob or the screen menu.${kept ? ' It’s also in Your GIFs at the top of this page, to switch back to later.' : ''}`);
   } catch (err) {
     log('ERROR', `screen upload failed: ${err.message}`);
-    const busy = err.busy ? 'The keyboard said it was busy. Wait a few seconds and try again. ' : '';
-    setStatus('bad', `${busy}The upload didn’t finish (${err.message}). Nothing else on the keyboard was changed. If the screen looks wrong or the keyboard stops responding, unplug it, plug it back in, and upload again.`, true);
+    setStatus('bad', failureText(err), true);
   } finally {
     uploading = false;
     $('#upload-progress').hidden = true;
@@ -376,6 +381,246 @@ async function upload() {
     recompute();
     update();
   }
+}
+
+const failureText = (err) => `${err.busy ? 'The keyboard said it was busy. Wait a few seconds and try again. ' : ''}The upload didn’t finish (${err.message}). Nothing else on the keyboard was changed. If the screen looks wrong or the keyboard stops responding, unplug it, plug it back in, and upload again.`;
+
+/**
+ * Send a built buffer (uploadScreen checks it first), then remember it in Your GIFs and tell the
+ * home page. Returns whether the browser kept a copy. Throws if the upload fails.
+ */
+async function sendBuffer(buffer, name, bar, label, base) {
+  const live = ctx.context();
+  if (!live.ready) throw new Error(live.reason || 'the keyboard is no longer ready');
+  const t0 = performance.now();
+  const result = await live.kb.uploadScreen(live.lcd, buffer, (sent, total) => {
+    bar.value = base + (sent / total) * (1 - base);
+    const rate = (performance.now() - t0) / sent;
+    const left = Math.max(0, Math.round(((total - sent) * rate) / 1000));
+    label.textContent = `Uploading… ${fmt(sent)} of ${fmt(total)} blocks · ${left > 59 ? `about ${Math.ceil(left / 60)} min` : `${left} s`} left`;
+  });
+  measuredMsPerPage = (performance.now() - t0) / result.pages;
+  log('INFO', `screen: upload took ${((performance.now() - t0) / 1000).toFixed(1)} s (${measuredMsPerPage.toFixed(0)} ms per page)`);
+
+  const sentAt = Date.now();
+  let id = null;
+  try {
+    id = (await addSent({ name, buffer, sentAt })).id;
+    setCurrent(id);
+  } catch (err) {
+    log('WARN', `screen: couldn’t keep a copy in this browser (${err.message}); the upload itself worked`);
+  }
+  ctx.onUploaded({ id, name, sentAt, frames: framesFromBuffer(buffer) });
+  await refreshHistory();
+  return !!id;
+}
+
+// ------------------------------------------------------------------ Your GIFs
+
+function currentId() {
+  try { return localStorage.getItem(CURRENT_KEY); } catch { return null; }
+}
+function setCurrent(id) {
+  try { localStorage.setItem(CURRENT_KEY, id); } catch { /* storage blocked */ }
+}
+
+async function refreshHistory() {
+  try {
+    history = await listGifs();
+  } catch (err) {
+    log('WARN', `screen: couldn’t read Your GIFs: ${err.message}`);
+    history = [];
+  }
+  renderHistory();
+  ctx.onHistory(history, currentId());
+}
+
+let previewToken = 0;
+let previewItem = null;
+
+function renderHistory() {
+  stopItemPreview();
+  const cur = currentId();
+  $('#history-card').hidden = !history.length;
+  $('#history-list').replaceChildren(...history.map((e) => {
+    const li = document.createElement('li');
+    li.className = 'gif-item';
+    li.dataset.id = e.id;
+    const thumb = document.createElement('canvas');
+    thumb.width = WIDTH;
+    thumb.height = HEIGHT;
+    thumb.className = 'gif-thumb';
+    thumb.setAttribute('aria-hidden', 'true');
+    thumb.getContext('2d').putImageData(e.thumb, 0, 0);
+    const info = document.createElement('div');
+    info.className = 'gif-info';
+    const name = document.createElement('strong');
+    name.textContent = e.name;
+    const meta = document.createElement('span');
+    meta.className = 'hint';
+    meta.textContent = `${e.frames === 1 ? 'Still picture' : `${e.frames} frames · ${(e.ms / 1000).toFixed(1)} s`} · sent ${when(e.sentAt)}`;
+    info.append(name, meta);
+    if (e.id === cur) {
+      const tag = document.createElement('span');
+      tag.className = 'tag on-keyboard';
+      tag.textContent = 'On the keyboard';
+      info.append(tag);
+    }
+    const actions = document.createElement('div');
+    actions.className = 'gif-actions';
+    const send = document.createElement('button');
+    send.type = 'button';
+    if (e.id !== cur) send.className = 'primary';
+    send.dataset.act = 'send';
+    send.textContent = e.id === cur ? 'Send again' : 'Send to keyboard';
+    send.setAttribute('aria-label', `${send.textContent}: ${e.name}`);
+    const del = document.createElement('button');
+    del.type = 'button';
+    del.className = 'ghost';
+    del.dataset.act = 'delete';
+    del.textContent = 'Delete';
+    del.setAttribute('aria-label', `Delete ${e.name} from this browser`);
+    actions.append(send, del);
+    li.append(thumb, info, actions);
+    return li;
+  }));
+  const bytes = history.reduce((n, e) => n + e.bytes, 0);
+  $('#history-usage').textContent = history.length
+    ? `${history.length} GIF${history.length === 1 ? '' : 's'} · ${(bytes / 1048576).toFixed(1)} MB kept in this browser. Clearing this site’s data in the browser removes them.`
+    : '';
+  updateHistoryControls();
+}
+
+function updateHistoryControls() {
+  if (!ctx) return;
+  const c = ctx.context();
+  for (const b of $$('#history-list button[data-act="send"]')) b.disabled = uploading || !c.ready;
+  for (const b of $$('#history-list button[data-act="delete"]')) b.disabled = uploading;
+  const reason = uploading ? '' : c.reason;
+  $('#history-blocked').textContent = reason;
+  $('#history-blocked').hidden = !reason || !history.length;
+}
+
+function when(t) {
+  const d = new Date(t);
+  return d.toDateString() === new Date().toDateString()
+    ? `today at ${d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`
+    : `on ${d.toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' })}`;
+}
+
+function setupHistory() {
+  const list = $('#history-list');
+  list.addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-act]');
+    if (!b) return;
+    const id = b.closest('li').dataset.id;
+    if (b.dataset.act === 'send') sendSaved(id);
+    else if (b.dataset.act === 'delete') removeSaved(b, id);
+  });
+  // Play a GIF while it's pointed at or focused (not when the system asks for reduced motion).
+  list.addEventListener('pointerover', (e) => { const li = e.target.closest('li'); if (li) startItemPreview(li); });
+  list.addEventListener('pointerleave', stopItemPreview);
+  list.addEventListener('focusin', (e) => { const li = e.target.closest('li'); if (li) startItemPreview(li); });
+  list.addEventListener('focusout', (e) => { if (!list.contains(e.relatedTarget)) stopItemPreview(); });
+}
+
+async function startItemPreview(li) {
+  if (previewItem === li || reducedMotion.matches || uploading) return;
+  stopItemPreview();
+  previewItem = li;
+  const token = ++previewToken;
+  const buffer = await getBuffer(li.dataset.id).catch(() => undefined);
+  if (!buffer || buffer[0] < 2 || token !== previewToken) return;
+  const frames = framesFromBuffer(buffer);
+  const g = li.querySelector('canvas').getContext('2d');
+  for (let i = 0; token === previewToken; i = (i + 1) % frames.length) {
+    g.putImageData(frames[i].image, 0, 0);
+    await sleep(frames[i].ms);
+  }
+}
+
+function stopItemPreview() {
+  previewToken++;
+  if (previewItem?.isConnected) {
+    const e = history.find((x) => x.id === previewItem.dataset.id);
+    if (e) previewItem.querySelector('canvas').getContext('2d').putImageData(e.thumb, 0, 0);
+  }
+  previewItem = null;
+}
+
+function setHistoryStatus(kind, text = '', details = false) {
+  const el = $('#history-status');
+  el.className = kind ? `notice ${kind}` : '';
+  el.replaceChildren(text);
+  if (details) {
+    const a = document.createElement('a');
+    a.href = '#/details';
+    a.textContent = 'See the log';
+    el.append(' ', a);
+  }
+}
+
+async function sendSaved(id) {
+  const c = ctx.context();
+  const entry = history.find((e) => e.id === id);
+  if (!entry || uploading || !c.ready) return;
+  setHistoryStatus('');
+  const buffer = await getBuffer(id).catch(() => undefined);
+  if (!buffer) {
+    setHistoryStatus('bad', 'This GIF’s data is missing from the browser, so it can’t be sent. Delete it and upload the file again.');
+    return;
+  }
+  if (!(await confirmUpload(buffer[0], buffer.length / PAGE_SIZE))) {
+    log('INFO', 'screen: sending a saved GIF cancelled at the confirmation');
+    return;
+  }
+  uploading = true;
+  stopItemPreview();
+  stopPlayback();
+  ctx.setBusy(true, 'upload');
+  update();
+  const bar = $('#history-bar');
+  const label = $('#history-label');
+  bar.value = 0;
+  label.textContent = 'Starting…';
+  $('#history-progress').hidden = false;
+  log('INFO', `screen: sending saved GIF "${entry.name}" (${buffer[0]} frame(s), ${buffer.length / PAGE_SIZE} pages)`);
+  try {
+    await sendBuffer(buffer, entry.name, bar, label, 0);
+    setHistoryStatus('ok', `Sent “${entry.name}”. The keyboard now saves it: its screen shows a progress bar, then it plays.`);
+  } catch (err) {
+    log('ERROR', `screen upload failed: ${err.message}`);
+    setHistoryStatus('bad', failureText(err), true);
+  } finally {
+    uploading = false;
+    $('#history-progress').hidden = true;
+    ctx.setBusy(false);
+    recompute();
+    update();
+  }
+}
+
+async function removeSaved(button, id) {
+  if (uploading) return;
+  // Two clicks, so one slip doesn't lose a GIF: the first asks, the second deletes.
+  if (!('armed' in button.dataset)) {
+    button.dataset.armed = '';
+    button.textContent = 'Click again to delete';
+    setTimeout(() => {
+      if (button.isConnected) { delete button.dataset.armed; button.textContent = 'Delete'; }
+    }, 5000);
+    return;
+  }
+  const entry = history.find((e) => e.id === id);
+  try {
+    await deleteGif(id);
+    log('INFO', `screen: deleted saved GIF "${entry?.name}" from this browser`);
+    setHistoryStatus('');
+  } catch (err) {
+    setHistoryStatus('bad', `It couldn’t be deleted: ${err.message}`);
+  }
+  await refreshHistory();
+  if (!$('#history-card').hidden) $('#h-history').focus(); // the button that had focus is gone
 }
 
 /** One line for the log, so a pasted log says how the picture was prepared. */
