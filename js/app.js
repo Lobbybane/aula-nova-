@@ -3,24 +3,25 @@
 // (#/settings): function settings and the screen clock. Details (#/details): safety checks, raw
 // readings and the packet log. Every write happens only once the identity checks and reads passed.
 
-import { initLog, log, logText, clearLog, hex16 } from './log.js?v=2026.12.17-1';
-import { describe, logDescription, openVendorInterfaces, collectionText, roleOf, ROLE_LABEL } from './hid.js?v=2026.12.17-1';
-import { EXPECTED, evaluate } from './identity.js?v=2026.12.17-1';
-import { Nova75 } from './protocol.js?v=2026.12.17-1';
-import { readAll, buildBackup, SECTIONS } from './reads.js?v=2026.12.17-1';
-import { renderKeyboard } from './keyboard.js?v=2026.12.17-1';
-import { paintEffect, isAnimated } from './light-preview.js?v=2026.12.17-1';
-import { FACTORY } from './lighting.js?v=2026.12.17-1';
-import { saveLastScreen, loadLastScreen, forgetLastScreen } from './last-screen.js?v=2026.12.17-1';
-import { KEY_BY_INDEX, keyName } from './layout.js?v=2026.12.17-1';
-import { USER_LIGHT } from './parse.js?v=2026.12.17-1';
-import { initScreenView, update as updateScreenView } from './screen-view.js?v=2026.12.17-1';
-import { initLightingView, update as updateLightingView, setLightingVisible } from './lighting-view.js?v=2026.12.17-1';
-import { initKeysView, update as updateKeysView } from './keys-view.js?v=2026.12.17-1';
-import { initSettingsView, update as updateSettingsView, setSettingsVisible } from './settings-view.js?v=2026.12.17-1';
+import { initLog, log, logText, clearLog, hex16 } from './log.js?v=2026.12.17-2';
+import { describe, logDescription, openVendorInterfaces, collectionText, roleOf, ROLE_LABEL } from './hid.js?v=2026.12.17-2';
+import { EXPECTED, evaluate } from './identity.js?v=2026.12.17-2';
+import { Nova75 } from './protocol.js?v=2026.12.17-2';
+import { readAll, buildBackup, SECTIONS } from './reads.js?v=2026.12.17-2';
+import { renderKeyboard } from './keyboard.js?v=2026.12.17-2';
+import { paintEffect, isAnimated } from './light-preview.js?v=2026.12.17-2';
+import { FACTORY } from './lighting.js?v=2026.12.17-2';
+import { getBuffer } from './gif-history.js?v=2026.12.17-2';
+import { framesFromBuffer } from './screen.js?v=2026.12.17-2';
+import { KEY_BY_INDEX, keyName } from './layout.js?v=2026.12.17-2';
+import { USER_LIGHT } from './parse.js?v=2026.12.17-2';
+import { initScreenView, update as updateScreenView, loadHistory } from './screen-view.js?v=2026.12.17-2';
+import { initLightingView, update as updateLightingView, setLightingVisible } from './lighting-view.js?v=2026.12.17-2';
+import { initKeysView, update as updateKeysView } from './keys-view.js?v=2026.12.17-2';
+import { initSettingsView, update as updateSettingsView, setSettingsVisible } from './settings-view.js?v=2026.12.17-2';
 
 /** Release version: stamped by tools/release.sh into every file URL, and shown in the footer. */
-const RELEASE = '2026.12.17-1';
+const RELEASE = '2026.12.17-2';
 
 const $ = (sel) => document.querySelector(sel);
 
@@ -32,7 +33,8 @@ const state = {
   busyWhat: '', // 'read', 'upload', 'lighting', 'keys', 'macros', 'settings' or 'clock'
   reads: null, // last readAll() result
   lastGood: null, // last readAll() result that passed, kept on screen if a later read fails
-  screen: null, // { name, frames: [{ image, ms }], sentAt } last sent from this browser (kept in IndexedDB)
+  screen: null, // { id, name, frames: [{ image, ms }], sentAt }: the saved GIF last sent from this browser
+  gifCount: 0, // GIFs kept in Your GIFs
   infos: [],
   identity: { checks: [], reasons: [] },
 };
@@ -275,9 +277,22 @@ function setBusy(on, what = '') {
 }
 
 function onUploaded(result) {
-  state.screen = { ...result, sentAt: Date.now() };
-  saveLastScreen(state.screen).catch((err) => log('WARN', `couldn’t remember the uploaded picture in this browser: ${err.message}`));
+  state.screen = result;
   screenAt = 0;
+  renderAll();
+}
+
+/** Your GIFs changed (loaded, sent, deleted): show the one last sent, if it's still kept. */
+async function onHistory(list, currentId) {
+  state.gifCount = list.length;
+  const cur = list.find((e) => e.id === currentId);
+  if (!cur) state.screen = null;
+  else if (state.screen?.id === cur.id) state.screen = { ...state.screen, name: cur.name, sentAt: cur.sentAt };
+  else {
+    const buffer = await getBuffer(cur.id).catch(() => undefined);
+    state.screen = buffer ? { id: cur.id, name: cur.name, sentAt: cur.sentAt, frames: framesFromBuffer(buffer) } : null;
+    screenAt = 0;
+  }
   renderAll();
 }
 
@@ -414,9 +429,11 @@ function renderHome() {
   // Screen card
   const sc = state.screen;
   $('#screen-summary').textContent = sc
-    ? `Last sent from this browser: “${sc.name}” (${sc.frames.length === 1 ? 'still picture' : `${sc.frames.length} frames`}), ${sentWhen(sc.sentAt)}. The keyboard can’t report its screen, so if you changed it another way, this may be out of date.`
+    ? `On the keyboard: “${sc.name}” (${sc.frames.length === 1 ? 'still picture' : `${sc.frames.length} frames`}), sent from this browser ${sentWhen(sc.sentAt)}. The keyboard can’t report its screen, so if you changed it another way, this may be out of date.`
     : 'Put your own GIF on the keyboard’s 240 × 135 screen. Crop it to fit, then upload it over USB.';
-  $('#btn-forget-screen').hidden = !sc;
+  const others = state.gifCount - (sc ? 1 : 0);
+  $('#link-gif-history').hidden = others < 1;
+  $('#link-gif-history').textContent = `Switch GIF (${others} saved)`;
 
   // Lighting card
   kv($('#light-summary'), L ? lightingFacts(L) : [['Effect', muted(connected ? (state.busy ? 'Reading…' : '—') : 'Connect to see')]]);
@@ -733,19 +750,8 @@ function start() {
     homePlaying = !homePlaying;
     renderAll();
   });
-  $('#btn-forget-screen').addEventListener('click', () => {
-    state.screen = null;
-    renderAll();
-    forgetLastScreen().catch((err) => log('WARN', `couldn’t clear the remembered picture: ${err.message}`));
-  });
-  loadLastScreen().then((saved) => {
-    if (saved && !state.screen) {
-      state.screen = saved;
-      log('INFO', `showing the last picture sent from this browser ("${saved.name}", ${saved.frames.length} frame(s))`);
-      renderAll();
-    }
-  }).catch((err) => log('WARN', `couldn’t load the remembered picture: ${err.message}`));
-  initScreenView({ context: screenContext, setBusy, onUploaded });
+  initScreenView({ context: screenContext, setBusy, onUploaded, onHistory });
+  loadHistory();
   initLightingView({ context: changeContext, setBusy, onApplied: (section, ok, problem) => onWritten('lighting', section, ok, problem) });
   initKeysView({ context: changeContext, setBusy, onWritten });
   initSettingsView({ context: changeContext, setBusy, onWritten });

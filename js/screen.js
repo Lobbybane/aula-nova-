@@ -141,3 +141,26 @@ export function checkBuffer(buf) {
   }
   return problems;
 }
+
+/**
+ * Decode an upload buffer back into what the keyboard will show: 240 × 135 RGBA frames (RGB565
+ * colours widened as quantize() does) and how long each is shown.
+ * @returns {{image: ImageData, ms: number}[]}
+ */
+export function framesFromBuffer(buf, limit = buf[0]) {
+  const out = [];
+  for (let f = 0; f < Math.min(buf[0], limit); f++) {
+    const image = new ImageData(WIDTH, HEIGHT);
+    const d = image.data;
+    for (let p = 0, j = HEADER_LEN + f * FRAME_BYTES; p < d.length; p += 4, j += 2) {
+      const v = buf[j] | (buf[j + 1] << 8);
+      const r = v >> 11, g = (v >> 5) & 63, b = v & 31;
+      d[p] = (r << 3) | (r >> 2);
+      d[p + 1] = (g << 2) | (g >> 4);
+      d[p + 2] = (b << 3) | (b >> 2);
+      d[p + 3] = 255;
+    }
+    out.push({ image, ms: buf[1 + f] * 20 });
+  }
+  return out;
+}

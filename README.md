@@ -47,6 +47,15 @@ picture on the keyboard's 240 × 135 screen:
    a progress bar on its screen. If your picture doesn't appear, switch the
    screen to its custom picture with the knob or the screen's menu.
 
+**Your GIFs** (at the top of the Screen page) keeps every GIF you send, so
+you can switch back to one: point at it to play it, then **Send to keyboard**.
+The keyboard holds only the picture it shows, so they're kept in this browser
+(IndexedDB, about 0.1–7 MB each) and never leave your computer. What's kept is
+the exact data that was sent, so sending it again puts back exactly the same
+picture, through the same checks as any upload (1–107 frames). Sending the
+same GIF twice keeps one copy. **Delete** (click twice) removes one; clearing
+this site's data in the browser removes them all.
+
 **Use a timing test instead** (step 1) loads a made-up animation, the numbers
 1 to 20 at 125 ms each, to check that the keyboard plays at the speed the page
 shows under *One loop*: about 2.4 s at 1× and 10 s at ¼×. The page sends each
@@ -101,8 +110,8 @@ Per-key colours and real-time lighting are not part of this tool yet.
 **Home keyboard.** The keyboard picture plays the lighting effect read from
 the keyboard (a rough preview; a keyboard still on its factory setting shows
 the factory rainbow wave), and its screen shows the last picture sent from this
-browser. That picture is kept in the browser (IndexedDB) and never leaves it;
-**Forget this picture** on the Screen card removes it. The keyboard can't send
+browser (from Your GIFs; **Switch GIF** on the Screen card goes there). The
+keyboard can't send
 its screen back, so if it was changed another way the picture may be out of
 date. **Pause animation** stops both; they start paused if your system asks for
 reduced motion.
@@ -254,7 +263,7 @@ script files are mixed can look as if nothing changed. Before each merge, stamp
 a new version:
 
 ```bash
-tools/release.sh 2026.12.17-1
+tools/release.sh 2026.12.17-2
 ```
 
 This adds `?v=<version>` to the stylesheet, the entry script and every module
@@ -285,7 +294,7 @@ The saved text includes your browser's user-agent string.
 - `js/lighting.js`: the built-in effects, the lighting packet and its checks
 - `js/lighting-view.js`: the Lighting page
 - `js/light-preview.js`: the simulated effect preview (Lighting page and home keyboard)
-- `js/last-screen.js`: remembers the last picture sent, in the browser
+- `js/gif-history.js`: Your GIFs, kept in the browser
 - `js/remap.js`, `js/macros.js`: key slots and the macro format, with their checks
 - `js/keys-view.js`: the Keys and macros page
 - `js/settings.js`, `js/settings-view.js`: settings and clock packets, and the Settings page

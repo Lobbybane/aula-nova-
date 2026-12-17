@@ -6,7 +6,7 @@
 // Crop maths, in screen pixels: the picture is drawn at scale s (screen px per picture px) with
 // its top-left corner at (ox, oy) relative to the screen's top-left corner.
 
-import { WIDTH, HEIGHT } from './screen.js?v=2026.12.17-1';
+import { WIDTH, HEIGHT } from './screen.js?v=2026.12.17-2';
 
 export const MAX_ZOOM = 4;
 const VIEW = 0.62; // share of the editor's width the screen frame takes up
