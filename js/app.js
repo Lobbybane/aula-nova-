@@ -3,21 +3,24 @@
 // (#/settings): function settings and the screen clock. Details (#/details): safety checks, raw
 // readings and the packet log. Every write happens only once the identity checks and reads passed.
 
-import { initLog, log, logText, clearLog, hex16 } from './log.js?v=2026.12.16-9';
-import { describe, logDescription, openVendorInterfaces, collectionText, roleOf, ROLE_LABEL } from './hid.js?v=2026.12.16-9';
-import { EXPECTED, evaluate } from './identity.js?v=2026.12.16-9';
-import { Nova75 } from './protocol.js?v=2026.12.16-9';
-import { readAll, buildBackup, SECTIONS } from './reads.js?v=2026.12.16-9';
-import { renderKeyboard, rainbowAt } from './keyboard.js?v=2026.12.16-9';
-import { KEY_BY_INDEX, keyName } from './layout.js?v=2026.12.16-9';
-import { USER_LIGHT } from './parse.js?v=2026.12.16-9';
-import { initScreenView, update as updateScreenView } from './screen-view.js?v=2026.12.16-9';
-import { initLightingView, update as updateLightingView, setLightingVisible } from './lighting-view.js?v=2026.12.16-9';
-import { initKeysView, update as updateKeysView } from './keys-view.js?v=2026.12.16-9';
-import { initSettingsView, update as updateSettingsView, setSettingsVisible } from './settings-view.js?v=2026.12.16-9';
+import { initLog, log, logText, clearLog, hex16 } from './log.js?v=2026.12.17-1';
+import { describe, logDescription, openVendorInterfaces, collectionText, roleOf, ROLE_LABEL } from './hid.js?v=2026.12.17-1';
+import { EXPECTED, evaluate } from './identity.js?v=2026.12.17-1';
+import { Nova75 } from './protocol.js?v=2026.12.17-1';
+import { readAll, buildBackup, SECTIONS } from './reads.js?v=2026.12.17-1';
+import { renderKeyboard } from './keyboard.js?v=2026.12.17-1';
+import { paintEffect, isAnimated } from './light-preview.js?v=2026.12.17-1';
+import { FACTORY } from './lighting.js?v=2026.12.17-1';
+import { saveLastScreen, loadLastScreen, forgetLastScreen } from './last-screen.js?v=2026.12.17-1';
+import { KEY_BY_INDEX, keyName } from './layout.js?v=2026.12.17-1';
+import { USER_LIGHT } from './parse.js?v=2026.12.17-1';
+import { initScreenView, update as updateScreenView } from './screen-view.js?v=2026.12.17-1';
+import { initLightingView, update as updateLightingView, setLightingVisible } from './lighting-view.js?v=2026.12.17-1';
+import { initKeysView, update as updateKeysView } from './keys-view.js?v=2026.12.17-1';
+import { initSettingsView, update as updateSettingsView, setSettingsVisible } from './settings-view.js?v=2026.12.17-1';
 
 /** Release version: stamped by tools/release.sh into every file URL, and shown in the footer. */
-const RELEASE = '2026.12.16-9';
+const RELEASE = '2026.12.17-1';
 
 const $ = (sel) => document.querySelector(sel);
 
@@ -29,7 +32,7 @@ const state = {
   busyWhat: '', // 'read', 'upload', 'lighting', 'keys', 'macros', 'settings' or 'clock'
   reads: null, // last readAll() result
   lastGood: null, // last readAll() result that passed, kept on screen if a later read fails
-  screen: null, // { name, frames: [{ image, ms }] } after an upload this session
+  screen: null, // { name, frames: [{ image, ms }], sentAt } last sent from this browser (kept in IndexedDB)
   infos: [],
   identity: { checks: [], reasons: [] },
 };
@@ -65,6 +68,8 @@ function route() {
   for (const v of Object.keys(VIEWS)) $(`#view-${v}`).hidden = v !== view;
   setLightingVisible(view === 'lighting');
   setSettingsVisible(view === 'settings');
+  homeVisible = view === 'home';
+  runHomeMotion();
   $('#link-details').hidden = view === 'details';
   document.title = VIEWS[view];
   window.scrollTo(0, 0);
@@ -270,31 +275,70 @@ function setBusy(on, what = '') {
 }
 
 function onUploaded(result) {
-  state.screen = result;
-  startScreenLoop();
+  state.screen = { ...result, sentAt: Date.now() };
+  saveLastScreen(state.screen).catch((err) => log('WARN', `couldn’t remember the uploaded picture in this browser: ${err.message}`));
+  screenAt = 0;
   renderAll();
 }
 
-// The uploaded GIF plays on the keyboard picture's screen for the rest of this visit.
+// ------------------------------------------------------------------ home keyboard: moving preview
+// The home keyboard plays the lighting effect that was read from the keyboard (simulated, as on the
+// Lighting page) and, on its screen, the last picture sent from this browser. One Pause button stops
+// both; it starts paused if the system asks for reduced motion. Nothing runs while another page is
+// shown.
+
 const kbScreen = document.createElement('canvas');
 kbScreen.width = 240;
 kbScreen.height = 135;
 kbScreen.className = 'kb-screen-img';
 kbScreen.setAttribute('aria-hidden', 'true');
+let homeVisible = true;
+let homePlaying = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+let homeLight = null; // the lighting effect being shown, or null
+let lightFrame = 0;
+let lightStart = 0;
+let lightPausedAt = 1.3; // seconds into the effect while paused
+let lightDrawn = 0;
 let screenTimer = 0;
-function startScreenLoop() {
+let screenAt = 0; // frame index on the keyboard picture's screen
+
+const homeMoves = () => (!!homeLight && isAnimated(homeLight.mode)) || (state.screen?.frames.length ?? 0) > 1;
+
+function runHomeMotion() {
+  cancelAnimationFrame(lightFrame);
   clearTimeout(screenTimer);
+  const run = homeVisible && homePlaying;
+  // lighting
+  if (homeLight && isAnimated(homeLight.mode) && run) {
+    lightStart = performance.now() - lightPausedAt * 1000;
+    const tick = (now) => {
+      if (now - lightDrawn > 33) {
+        lightDrawn = now;
+        lightPausedAt = (now - lightStart) / 1000;
+        paintEffect($('#kb-main'), homeLight, lightPausedAt);
+      }
+      lightFrame = requestAnimationFrame(tick);
+    };
+    lightFrame = requestAnimationFrame(tick);
+  }
+  // screen
   const frames = state.screen?.frames ?? [];
   if (!frames.length) return;
-  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  let i = 0;
+  screenAt %= frames.length;
   const step = () => {
-    kbScreen.getContext('2d').putImageData(frames[i].image, 0, 0);
-    if (reduce || frames.length === 1) return;
-    screenTimer = setTimeout(step, frames[i].ms);
-    i = (i + 1) % frames.length;
+    kbScreen.getContext('2d').putImageData(frames[screenAt].image, 0, 0);
+    if (!run || frames.length === 1) return;
+    screenTimer = setTimeout(() => { screenAt = (screenAt + 1) % frames.length; step(); }, frames[screenAt].ms);
   };
   step();
+}
+
+function sentWhen(t) {
+  if (!t) return 'earlier';
+  const d = new Date(t);
+  const sameDay = d.toDateString() === new Date().toDateString();
+  return sameDay ? `today at ${d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`
+    : `on ${d.toLocaleDateString([], { day: 'numeric', month: 'long', year: 'numeric' })}`;
 }
 
 function renderStatus() {
@@ -318,27 +362,32 @@ function renderHome() {
   const s = (state.reads?.ok ? state.reads : state.lastGood ?? state.reads)?.sections ?? {};
   const L = s.lighting?.value;
 
-  // Keyboard picture: what the lighting was read as, shown as a still preview.
+  // Keyboard picture: the lighting as it was read (a moving preview for moving effects), and on its
+  // screen the last picture sent from this browser.
   let paint = () => ({});
   let brightness = 1;
-  if (L && L.mode !== 0) {
+  homeLight = null;
+  if (L && L.mode === USER_LIGHT) {
     brightness = Math.max(0.2, L.brightness / 5);
-    if (L.mode === USER_LIGHT) {
-      const colors = s.perkey?.value.colors ?? new Map();
-      paint = (k) => ({ color: colors.get(k.index) });
-    } else if (L.rainbow) {
-      paint = (k) => ({ color: rainbowAt(k.x) });
-    } else {
-      paint = () => ({ color: L.color });
-    }
+    const colors = s.perkey?.value.colors ?? new Map();
+    paint = (k) => ({ color: colors.get(k.index) });
+  } else if (L && L.mode !== 0) {
+    homeLight = L;
+  } else if (L && L.factory) {
+    homeLight = FACTORY; // never changed: the keyboard reports zeros but shows its factory effect
   }
   renderKeyboard($('#kb-main'), paint, { brightness, screen: state.screen ? kbScreen : null });
+  if (homeLight) paintEffect($('#kb-main'), homeLight, lightPausedAt);
+  $('#btn-home-play').hidden = !homeMoves();
+  $('#btn-home-play').textContent = homePlaying ? 'Pause animation' : 'Play animation';
+  runHomeMotion();
 
   // Caption and buttons
   const caption = $('#stage-caption');
   const notice = $('#home-notice');
   notice.hidden = true;
   $('#btn-connect-stage').hidden = connected || !!unsupported;
+  $('#connect-note').hidden = connected || !!unsupported;
   $('#btn-refresh').hidden = !(connected && match && state.kb) || state.busy;
 
   if (unsupported) caption.textContent = unsupported;
@@ -363,9 +412,11 @@ function renderHome() {
   } else caption.textContent = lightingSentence(L);
 
   // Screen card
-  $('#screen-summary').textContent = state.screen
-    ? `Showing “${state.screen.name}” (${state.screen.frames.length === 1 ? 'still picture' : `${state.screen.frames.length} frames`}). Upload another any time.`
+  const sc = state.screen;
+  $('#screen-summary').textContent = sc
+    ? `Last sent from this browser: “${sc.name}” (${sc.frames.length === 1 ? 'still picture' : `${sc.frames.length} frames`}), ${sentWhen(sc.sentAt)}. The keyboard can’t report its screen, so if you changed it another way, this may be out of date.`
     : 'Put your own GIF on the keyboard’s 240 × 135 screen. Crop it to fit, then upload it over USB.';
+  $('#btn-forget-screen').hidden = !sc;
 
   // Lighting card
   kv($('#light-summary'), L ? lightingFacts(L) : [['Effect', muted(connected ? (state.busy ? 'Reading…' : '—') : 'Connect to see')]]);
@@ -404,11 +455,11 @@ function showNotice(el, kind, text) {
 }
 
 function lightingSentence(L) {
-  if (L.mode === 0 && L.factory) return 'Lighting: factory setting. The keyboard only reports its lighting once it has been changed, so the picture can’t show it yet.';
+  if (L.mode === 0 && L.factory) return 'Lighting: factory setting. The keyboard only reports its lighting once it has been changed, so the picture shows the factory rainbow wave.';
   if (L.mode === 0) return 'Backlight is off.';
   if (L.mode === USER_LIGHT) return 'Lighting: your own per-key colours.';
   const colour = L.rainbow ? 'rainbow colours' : `#${hexColor(L.color)}`;
-  return `Lighting: ${L.modeText} in ${colour}. The picture is a still preview.`;
+  return `Lighting: ${L.modeText} in ${colour}. The picture is ${isAnimated(L.mode) ? 'a rough preview' : 'a preview'}.`;
 }
 
 function lightingFacts(L) {
@@ -618,6 +669,30 @@ function download(blob, name) {
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 
+// ------------------------------------------------------------------ light / dark theme
+// Two states, as the toggle shows them: follow the system (nothing stored), or the opposite of the
+// system (stored). The inline script in index.html applies a stored choice before the page draws.
+
+const THEME_KEY = 'nova75.colorScheme';
+
+function setupTheme() {
+  const meta = document.querySelector('meta[name="color-scheme"]');
+  const systemDark = matchMedia('(prefers-color-scheme: dark)');
+  const shown = () => (meta.content === 'dark' || (meta.content !== 'light' && systemDark.matches) ? 'dark' : 'light');
+  $('#btn-theme').addEventListener('click', () => {
+    const target = shown() === 'dark' ? 'light' : 'dark';
+    const system = systemDark.matches ? 'dark' : 'light';
+    try {
+      if (target === system) localStorage.removeItem(THEME_KEY);
+      else localStorage.setItem(THEME_KEY, target);
+    } catch { /* storage blocked: still switch for this visit */ }
+    meta.content = target === system ? 'light dark' : target;
+  });
+  window.addEventListener('storage', (e) => {
+    if (e.key === THEME_KEY) meta.content = e.newValue ?? 'light dark';
+  });
+}
+
 // ------------------------------------------------------------------ start (last, so every helper above is defined)
 
 function start() {
@@ -653,6 +728,23 @@ function start() {
   $('#btn-save-log').addEventListener('click', saveLog);
   $('#btn-clear-log').addEventListener('click', () => { clearLog(); log('INFO', 'log cleared'); });
   setupCopy();
+  setupTheme();
+  $('#btn-home-play').addEventListener('click', () => {
+    homePlaying = !homePlaying;
+    renderAll();
+  });
+  $('#btn-forget-screen').addEventListener('click', () => {
+    state.screen = null;
+    renderAll();
+    forgetLastScreen().catch((err) => log('WARN', `couldn’t clear the remembered picture: ${err.message}`));
+  });
+  loadLastScreen().then((saved) => {
+    if (saved && !state.screen) {
+      state.screen = saved;
+      log('INFO', `showing the last picture sent from this browser ("${saved.name}", ${saved.frames.length} frame(s))`);
+      renderAll();
+    }
+  }).catch((err) => log('WARN', `couldn’t load the remembered picture: ${err.message}`));
   initScreenView({ context: screenContext, setBusy, onUploaded });
   initLightingView({ context: changeContext, setBusy, onApplied: (section, ok, problem) => onWritten('lighting', section, ok, problem) });
   initKeysView({ context: changeContext, setBusy, onWritten });

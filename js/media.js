@@ -2,7 +2,7 @@
 // Uses the browser's ImageDecoder (WebCodecs), which Chrome and Edge have on Windows, macOS and
 // Linux; still pictures fall back to createImageBitmap(). Nothing here talks to the keyboard.
 
-import { normalDelay, STILL_MS } from './screen.js?v=2026.12.16-9';
+import { normalDelay, STILL_MS } from './screen.js?v=2026.12.17-1';
 
 /** Recognise the file by its first bytes; file names and types can't be trusted. */
 function sniff(b) {

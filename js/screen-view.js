@@ -5,12 +5,12 @@
 // Every option here only changes the pixels and frame times that are prepared in the browser.
 // The upload itself (protocol.js uploadScreen) and its checks are the same whatever is chosen.
 
-import { log } from './log.js?v=2026.12.16-9';
-import { openMedia, MediaError, timingTest } from './media.js?v=2026.12.16-9';
-import { Cropper, drawCropped, orientInto, turnedSize, MAX_ZOOM } from './cropper.js?v=2026.12.16-9';
+import { log } from './log.js?v=2026.12.17-1';
+import { openMedia, MediaError, timingTest } from './media.js?v=2026.12.17-1';
+import { Cropper, drawCropped, orientInto, turnedSize, MAX_ZOOM } from './cropper.js?v=2026.12.17-1';
 import {
   WIDTH, HEIGHT, MAX_FRAMES, MIN_MS, MAX_MS, PAGE_SIZE, pagesFor, pickFrames, sequence, shownMs, quantize, dither, buildBuffer,
-} from './screen.js?v=2026.12.16-9';
+} from './screen.js?v=2026.12.17-1';
 
 const $ = (sel) => document.querySelector(sel);
 const $$ = (sel) => [...document.querySelectorAll(sel)];

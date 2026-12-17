@@ -13,13 +13,13 @@
 //   settings.js.
 // While a write sends its data, sendFeature() accepts only the exact packets that write declared.
 
-import { log, hex } from './log.js?v=2026.12.16-9';
-import { checkBuffer, PAGE_SIZE } from './screen.js?v=2026.12.16-9';
-import { muteInput } from './hid.js?v=2026.12.16-9';
-import { LIGHT_OP, FINALIZE_OP, checkLightPacket } from './lighting.js?v=2026.12.16-9';
-import { SETTINGS_OP, CLOCK_OP, checkSettingsPacket, checkClockPacket } from './settings.js?v=2026.12.16-9';
-import { REMAP_OP, checkRemapTable } from './remap.js?v=2026.12.16-9';
-import { MACRO_BEGIN_OP, MACRO_OP, checkMacroBuffer } from './macros.js?v=2026.12.16-9';
+import { log, hex } from './log.js?v=2026.12.17-1';
+import { checkBuffer, PAGE_SIZE } from './screen.js?v=2026.12.17-1';
+import { muteInput } from './hid.js?v=2026.12.17-1';
+import { LIGHT_OP, FINALIZE_OP, checkLightPacket } from './lighting.js?v=2026.12.17-1';
+import { SETTINGS_OP, CLOCK_OP, checkSettingsPacket, checkClockPacket } from './settings.js?v=2026.12.17-1';
+import { REMAP_OP, checkRemapTable } from './remap.js?v=2026.12.17-1';
+import { MACRO_BEGIN_OP, MACRO_OP, checkMacroBuffer } from './macros.js?v=2026.12.17-1';
 
 /** Delay after every send and every read, from the vendor config (`cmd_delaytime`). */
 export const DELAY_MS = 35;

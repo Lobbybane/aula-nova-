@@ -3,9 +3,11 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <script>try { document.querySelector('meta[name="color-scheme"]').content = localStorage.getItem('nova75.colorScheme') ?? 'light dark'; } catch {}</script>
   <title>NOVA75 Configurator</title>
-  <link rel="stylesheet" href="style.css?v=2026.12.16-9">
-  <script type="module" src="js/app.js?v=2026.12.16-9"></script>
+  <link rel="stylesheet" href="style.css?v=2026.12.17-1">
+  <script type="module" src="js/app.js?v=2026.12.17-1"></script>
 </head>
 <body>
   <header class="bar">
@@ -16,6 +18,7 @@
     <div class="bar-right">
       <span id="status" class="chip" data-state="idle"><span class="dot" aria-hidden="true"></span><span id="status-text">Not connected</span></span>
       <button type="button" id="btn-connect" class="primary">Connect</button>
+      <button type="button" id="btn-theme" class="theme-toggle" title="Switch between light and dark"><span class="to-light">Light mode</span><span class="to-dark">Dark mode</span></button>
       <a href="#/details" id="link-details" class="quiet-link">Technical details</a>
     </div>
   </header>
@@ -31,7 +34,9 @@
       <div id="stage-actions" class="stage-actions">
         <button type="button" id="btn-connect-stage" class="primary big">Connect keyboard</button>
         <button type="button" id="btn-refresh" class="ghost" hidden>Read again</button>
+        <button type="button" id="btn-home-play" class="ghost" hidden>Pause animation</button>
       </div>
+      <p id="connect-note" class="hint">Your browser asks you to pick the keyboard each time it’s plugged in, because the keyboard has no serial number for the browser to remember it by. While it stays plugged in, this page reconnects by itself, even after a reload.</p>
       <div id="home-notice" class="notice" hidden></div>
     </section>
 
@@ -42,7 +47,10 @@
           <span class="tag new">New</span>
         </div>
         <p id="screen-summary">Put your own GIF on the keyboard's 240 × 135 screen. Crop it to fit, then upload it over USB.</p>
-        <a href="#/screen" class="button primary">Upload a GIF</a>
+        <div class="card-actions">
+          <a href="#/screen" class="button primary">Upload a GIF</a>
+          <button type="button" id="btn-forget-screen" class="ghost" hidden>Forget this picture</button>
+        </div>
       </article>
 
       <article class="card feature" id="card-lighting">
