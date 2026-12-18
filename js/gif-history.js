@@ -4,24 +4,28 @@
 // it again goes through the same checks as any upload (screen.js checkBuffer, max 107 frames).
 //
 // Stores: 'gifs' holds the small details shown in the list (with a first-frame thumbnail);
-// 'buffers' holds the upload buffers, read only when one is previewed or sent. Identical buffers
-// share one entry (keyed by their SHA-256), so sending the same GIF twice just moves it to the top.
+// 'buffers' holds the upload buffers, read only when one is previewed or sent; 'sources' holds the
+// original file and the editor settings it was sent with, to open it for editing again. Identical
+// buffers share one entry (keyed by their SHA-256), so sending the same GIF twice just moves it to
+// the top.
 
-import { buildBuffer, framesFromBuffer, PAGE_SIZE } from './screen.js?v=2026.12.17-2';
+import { buildBuffer, framesFromBuffer, PAGE_SIZE } from './screen.js?v=2026.12.18-1';
 
 const DB = 'nova75';
 const GIFS = 'gifs';
 const BUFFERS = 'buffers';
+const SOURCES = 'sources';
 const OLD = 'screen'; // release 2026.12.17-1 kept only the last picture, as ImageData frames
 
 function openDb() {
   return new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB, 2);
+    const req = indexedDB.open(DB, 3);
     req.onupgradeneeded = () => {
       const db = req.result;
       if (!db.objectStoreNames.contains(OLD)) db.createObjectStore(OLD);
       if (!db.objectStoreNames.contains(GIFS)) db.createObjectStore(GIFS, { keyPath: 'id' });
       if (!db.objectStoreNames.contains(BUFFERS)) db.createObjectStore(BUFFERS);
+      if (!db.objectStoreNames.contains(SOURCES)) db.createObjectStore(SOURCES);
     };
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
@@ -55,9 +59,11 @@ async function idOf(buffer) {
 
 /**
  * Remember a buffer that was just sent. Returns its entry.
- * @param {{name: string, buffer: Uint8Array, sentAt?: number}} sent
+ * `source` (optional) is how it was made, to edit it again: {kind: 'file', blob, name, opts, crop},
+ * {kind: 'timing-test', name, opts, crop}. Without one, an existing entry keeps its source.
+ * @param {{name: string, buffer: Uint8Array, sentAt?: number, source?: object}} sent
  */
-export async function addSent({ name, buffer, sentAt = Date.now() }) {
+export async function addSent({ name, buffer, sentAt = Date.now(), source = null }) {
   const id = await idOf(buffer);
   let ms = 0;
   for (let i = 1; i <= buffer[0]; i++) ms += buffer[i] * 20;
@@ -67,10 +73,11 @@ export async function addSent({ name, buffer, sentAt = Date.now() }) {
     bytes: buffer.length,
     thumb: framesFromBuffer(buffer, 1)[0].image,
   };
-  await run([GIFS, BUFFERS], 'readwrite', async ({ gifs, buffers }) => {
+  await run([GIFS, BUFFERS, SOURCES], 'readwrite', async ({ gifs, buffers, sources }) => {
     const old = await req(gifs.get(id));
     gifs.put(old ? { ...old, name, sentAt } : entry);
     if (!old) buffers.put(buffer, id);
+    if (source) sources.put(source, id);
   });
   navigator.storage?.persist?.().catch(() => {}); // ask the browser not to clear it when space runs low
   return { ...entry, ...(await getEntry(id)) };
@@ -92,8 +99,13 @@ export async function getBuffer(id) {
   return b instanceof Uint8Array && b.length % PAGE_SIZE === 0 ? b : undefined;
 }
 
+/** How a GIF was made (original file and editor settings), or undefined for older entries. */
+export function getSource(id) {
+  return run([SOURCES], 'readonly', ({ sources }) => sources.get(id));
+}
+
 export function deleteGif(id) {
-  return run([GIFS, BUFFERS], 'readwrite', ({ gifs, buffers }) => { gifs.delete(id); buffers.delete(id); });
+  return run([GIFS, BUFFERS, SOURCES], 'readwrite', ({ gifs, buffers, sources }) => { gifs.delete(id); buffers.delete(id); sources.delete(id); });
 }
 
 export function renameGif(id, name) {

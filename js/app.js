@@ -3,25 +3,25 @@
 // (#/settings): function settings and the screen clock. Details (#/details): safety checks, raw
 // readings and the packet log. Every write happens only once the identity checks and reads passed.
 
-import { initLog, log, logText, clearLog, hex16 } from './log.js?v=2026.12.17-2';
-import { describe, logDescription, openVendorInterfaces, collectionText, roleOf, ROLE_LABEL } from './hid.js?v=2026.12.17-2';
-import { EXPECTED, evaluate } from './identity.js?v=2026.12.17-2';
-import { Nova75 } from './protocol.js?v=2026.12.17-2';
-import { readAll, buildBackup, SECTIONS } from './reads.js?v=2026.12.17-2';
-import { renderKeyboard } from './keyboard.js?v=2026.12.17-2';
-import { paintEffect, isAnimated } from './light-preview.js?v=2026.12.17-2';
-import { FACTORY } from './lighting.js?v=2026.12.17-2';
-import { getBuffer } from './gif-history.js?v=2026.12.17-2';
-import { framesFromBuffer } from './screen.js?v=2026.12.17-2';
-import { KEY_BY_INDEX, keyName } from './layout.js?v=2026.12.17-2';
-import { USER_LIGHT } from './parse.js?v=2026.12.17-2';
-import { initScreenView, update as updateScreenView, loadHistory } from './screen-view.js?v=2026.12.17-2';
-import { initLightingView, update as updateLightingView, setLightingVisible } from './lighting-view.js?v=2026.12.17-2';
-import { initKeysView, update as updateKeysView } from './keys-view.js?v=2026.12.17-2';
-import { initSettingsView, update as updateSettingsView, setSettingsVisible } from './settings-view.js?v=2026.12.17-2';
+import { initLog, log, logText, clearLog, hex16 } from './log.js?v=2026.12.18-1';
+import { describe, logDescription, openVendorInterfaces, collectionText, roleOf, ROLE_LABEL } from './hid.js?v=2026.12.18-1';
+import { EXPECTED, evaluate } from './identity.js?v=2026.12.18-1';
+import { Nova75 } from './protocol.js?v=2026.12.18-1';
+import { readAll, buildBackup, SECTIONS } from './reads.js?v=2026.12.18-1';
+import { renderKeyboard } from './keyboard.js?v=2026.12.18-1';
+import { paintEffect, isAnimated } from './light-preview.js?v=2026.12.18-1';
+import { FACTORY } from './lighting.js?v=2026.12.18-1';
+import { getBuffer } from './gif-history.js?v=2026.12.18-1';
+import { framesFromBuffer } from './screen.js?v=2026.12.18-1';
+import { KEY_BY_INDEX, keyName } from './layout.js?v=2026.12.18-1';
+import { USER_LIGHT } from './parse.js?v=2026.12.18-1';
+import { initScreenView, update as updateScreenView, loadHistory, editSaved } from './screen-view.js?v=2026.12.18-1';
+import { initLightingView, update as updateLightingView, setLightingVisible } from './lighting-view.js?v=2026.12.18-1';
+import { initKeysView, update as updateKeysView } from './keys-view.js?v=2026.12.18-1';
+import { initSettingsView, update as updateSettingsView, setSettingsVisible } from './settings-view.js?v=2026.12.18-1';
 
 /** Release version: stamped by tools/release.sh into every file URL, and shown in the footer. */
-const RELEASE = '2026.12.17-2';
+const RELEASE = '2026.12.18-1';
 
 const $ = (sel) => document.querySelector(sel);
 
@@ -307,6 +307,16 @@ kbScreen.width = 240;
 kbScreen.height = 135;
 kbScreen.className = 'kb-screen-img';
 kbScreen.setAttribute('aria-hidden', 'true');
+// The picture on the keyboard's screen opens that GIF in the editor.
+const kbScreenButton = document.createElement('button');
+kbScreenButton.type = 'button';
+kbScreenButton.className = 'kb-screen-btn';
+kbScreenButton.append(kbScreen);
+kbScreenButton.addEventListener('click', () => {
+  const id = state.screen?.id;
+  location.hash = '#/screen';
+  if (id) editSaved(id);
+});
 let homeVisible = true;
 let homePlaying = !matchMedia('(prefers-reduced-motion: reduce)').matches;
 let homeLight = null; // the lighting effect being shown, or null
@@ -391,7 +401,12 @@ function renderHome() {
   } else if (L && L.factory) {
     homeLight = FACTORY; // never changed: the keyboard reports zeros but shows its factory effect
   }
-  renderKeyboard($('#kb-main'), paint, { brightness, screen: state.screen ? kbScreen : null });
+  if (state.screen) {
+    const label = state.screen.id ? `Edit “${state.screen.name}”: crop, speed and look` : `Screen: “${state.screen.name}”. Open the Screen page`;
+    kbScreenButton.setAttribute('aria-label', label);
+    kbScreenButton.title = state.screen.id ? 'Click to edit this GIF' : 'Open the Screen page';
+  }
+  renderKeyboard($('#kb-main'), paint, { brightness, screen: state.screen ? kbScreenButton : null });
   if (homeLight) paintEffect($('#kb-main'), homeLight, lightPausedAt);
   $('#btn-home-play').hidden = !homeMoves();
   $('#btn-home-play').textContent = homePlaying ? 'Pause animation' : 'Play animation';

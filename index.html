@@ -6,8 +6,8 @@
   <meta name="color-scheme" content="light dark">
   <script>try { document.querySelector('meta[name="color-scheme"]').content = localStorage.getItem('nova75.colorScheme') ?? 'light dark'; } catch {}</script>
   <title>NOVA75 Configurator</title>
-  <link rel="stylesheet" href="style.css?v=2026.12.17-2">
-  <script type="module" src="js/app.js?v=2026.12.17-2"></script>
+  <link rel="stylesheet" href="style.css?v=2026.12.18-1">
+  <script type="module" src="js/app.js?v=2026.12.18-1"></script>
 </head>
 <body>
   <header class="bar">
@@ -129,7 +129,8 @@
 
       <div id="screen-work" class="steps" hidden>
         <section class="card step" aria-labelledby="h-crop">
-          <h2 id="h-crop"><span class="num" aria-hidden="true">2</span> Crop to the screen</h2>
+          <h2 id="h-crop" tabindex="-1"><span class="num" aria-hidden="true">2</span> Crop to the screen</h2>
+          <p id="edit-note" class="notice" hidden></p>
           <p class="file-line"><strong id="file-name"></strong> <span id="file-meta" class="muted"></span></p>
           <div class="crop-grid">
             <div class="crop-editor">

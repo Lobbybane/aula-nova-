@@ -5,14 +5,14 @@
 // Every option here only changes the pixels and frame times that are prepared in the browser.
 // The upload itself (protocol.js uploadScreen) and its checks are the same whatever is chosen.
 
-import { log } from './log.js?v=2026.12.17-2';
-import { openMedia, MediaError, timingTest } from './media.js?v=2026.12.17-2';
-import { Cropper, drawCropped, orientInto, turnedSize, MAX_ZOOM } from './cropper.js?v=2026.12.17-2';
+import { log } from './log.js?v=2026.12.18-1';
+import { openMedia, MediaError, timingTest } from './media.js?v=2026.12.18-1';
+import { Cropper, drawCropped, orientInto, turnedSize, MAX_ZOOM } from './cropper.js?v=2026.12.18-1';
 import {
   WIDTH, HEIGHT, MAX_FRAMES, MIN_MS, MAX_MS, PAGE_SIZE, pagesFor, pickFrames, sequence, shownMs, quantize, dither, buildBuffer,
   framesFromBuffer,
-} from './screen.js?v=2026.12.17-2';
-import { addSent, listGifs, getBuffer, deleteGif, migrateOld } from './gif-history.js?v=2026.12.17-2';
+} from './screen.js?v=2026.12.18-1';
+import { addSent, listGifs, getBuffer, getSource, deleteGif, migrateOld } from './gif-history.js?v=2026.12.18-1';
 
 const $ = (sel) => document.querySelector(sel);
 const $$ = (sel) => [...document.querySelectorAll(sel)];
@@ -28,6 +28,7 @@ const TIMING_DEFAULTS = { direction: 'forward', timing: 'gif', speed: 5, fixedMs
 
 let ctx; // { context(), setBusy(on, what), onUploaded(result), onHistory(list, currentId) } from app.js
 let media = null;
+let source = null; // how the loaded picture can be opened again: {kind: 'file', blob, name} | {kind: 'timing-test'} | {kind: 'sent'}
 let cropper;
 let opts = { ...LOOK_DEFAULTS, ...TIMING_DEFAULTS, from: 0, to: 0 };
 let selection = []; // [{ index, ms }] source frames that will be sent, with their time
@@ -132,9 +133,13 @@ export function update() {
 
 // ------------------------------------------------------------------ loading
 
-/** Load a file, or (with `made`) a picture made by the page, such as the timing test. */
-async function loadFile(file, made = null) {
+/**
+ * Load a file, or (with `made`) a picture made by the page: the timing test, or a saved GIF as it
+ * was sent. `restore` puts back the settings a saved GIF was sent with: {opts, crop, editing}.
+ */
+async function loadFile(file, made = null, restore = null) {
   if (uploading) return;
+  $('#edit-note').hidden = true;
   stopPlayback();
   cropper.clear();
   media?.close();
@@ -157,18 +162,78 @@ async function loadFile(file, made = null) {
   const n = media.durations.length;
   status.textContent = '';
   $('#file-name').textContent = file.name;
-  $('#file-meta').textContent = made ? `${n} numbered frames, ${media.durations[0]} ms each`
+  $('#file-meta').textContent = made?.type === 'test' ? `${n} numbered frames, ${media.durations[0]} ms each`
+    : made?.type === 'sent' ? `${WIDTH} × ${HEIGHT} · ${n === 1 ? 'still picture' : `${n} frames`}, as it was sent`
     : `${media.width} × ${media.height} pixels · ${n === 1 ? 'still picture' : `${n} frames`}`;
-  $('#timing-test-help').hidden = !made;
+  $('#timing-test-help').hidden = made?.type !== 'test';
+  source = made?.type === 'test' ? { kind: 'timing-test', name: file.name }
+    : made?.type === 'sent' ? { kind: 'sent', name: file.name }
+    : { kind: 'file', blob: file, name: file.name };
   log('INFO', `screen: opened "${file.name}" (${media.type}, ${media.width}×${media.height}, ${n} frame(s), ${(sum(media.durations) / 1000).toFixed(2)} s)`);
   $('#screen-work').hidden = false;
   // A new picture starts upright, uncropped and with all its frames; look and speed choices stay.
   Object.assign(opts, { rotate: 0, flipH: false, flipV: false, from: 0, to: n - 1 });
+  if (restore?.opts) {
+    Object.assign(opts, restore.opts);
+    opts.from = Math.min(Math.max(0, opts.from), n - 1);
+    opts.to = Math.min(Math.max(opts.from, opts.to), n - 1);
+  }
   cropper.setMode(opts.fit);
-  cropper.setMedia(media.width, media.height);
+  cropper.setMedia(...turnedSize(media.width, media.height, opts.rotate));
+  if (restore?.crop) cropper.restore(restore.crop);
   applyLook(false);
   recompute();
   update();
+  if (restore?.editing) {
+    $('#edit-note').hidden = false;
+    $('#edit-note').textContent = made?.type === 'sent'
+      ? `Editing “${restore.editing}” as it was sent. Its original file wasn’t kept (it was sent before this page kept originals), so the crop starts from the 240 × 135 picture. Upload to send the changed version; the earlier one stays in Your GIFs.`
+      : `Editing “${restore.editing}” with the settings it was sent with. Upload to send the changed version; the earlier one stays in Your GIFs.`;
+  }
+}
+
+/** Open a GIF from Your GIFs in the editor, with the original file and settings when they were kept. */
+export async function editSaved(id) {
+  if (uploading) return;
+  const entry = history.find((e) => e.id === id) ?? (await listGifs().catch(() => [])).find((e) => e.id === id);
+  if (!entry) return;
+  setHistoryStatus('');
+  const src = await getSource(id).catch(() => undefined);
+  const restore = { opts: src?.opts, crop: src?.crop, editing: entry.name };
+  log('INFO', `screen: editing saved GIF "${entry.name}" (${src?.kind ?? 'no original kept'})`);
+  if (src?.kind === 'file' && src.blob instanceof Blob) {
+    await loadFile(new File([src.blob], src.name, { type: src.blob.type }), null, restore);
+  } else if (src?.kind === 'timing-test') {
+    await loadFile({ name: src.name || 'Timing test' }, timingTest(), restore);
+  } else {
+    const buffer = await getBuffer(id).catch(() => undefined);
+    if (!buffer) {
+      setHistoryStatus('bad', 'This GIF’s data is missing from the browser, so it can’t be opened.');
+      return;
+    }
+    // Its frames already have their crop, look and timing, so start from neutral settings (1×).
+    await loadFile({ name: entry.name }, sentMedia(entry.name, framesFromBuffer(buffer)), { ...restore, opts: { ...LOOK_DEFAULTS, ...TIMING_DEFAULTS } });
+  }
+  if (media) {
+    $('#h-crop').scrollIntoView({ block: 'start', behavior: reducedMotion.matches ? 'instant' : 'smooth' });
+    $('#h-crop').focus({ preventScroll: true });
+  }
+}
+
+/** A saved GIF's sent frames as a picture the editor can open. */
+function sentMedia(name, frames) {
+  const canvases = frames.map((f) => {
+    const c = document.createElement('canvas');
+    c.width = WIDTH;
+    c.height = HEIGHT;
+    c.getContext('2d').putImageData(f.image, 0, 0);
+    return c;
+  });
+  return {
+    name, type: 'sent', width: WIDTH, height: HEIGHT, durations: frames.map((f) => f.ms),
+    async frame(i) { return { source: canvases[i], release() {} }; },
+    close() {},
+  };
 }
 
 // ------------------------------------------------------------------ look
@@ -309,7 +374,14 @@ async function play(token) {
   do {
     const f = selection[k];
     if (!f) return;
-    await preparedFrame(f.index, turned);
+    try {
+      await preparedFrame(f.index, turned);
+    } catch (err) {
+      // Loading another picture closes this one's decoder, which cancels a frame being decoded.
+      if (token !== playToken) return;
+      log('WARN', `screen: preview frame ${f.index + 1} couldn’t be drawn: ${err.message}`);
+      return;
+    }
     if (token !== playToken) return;
     cropper.setFrame({ source: turned, release() {} });
     renderPreview();
@@ -369,7 +441,9 @@ async function upload() {
     log('INFO', `screen: built ${frames.length} frame(s) from "${name}", ${buffer.length / PAGE_SIZE} pages; crop scale ${cr.s.toFixed(3)} at (${cr.ox.toFixed(1)}, ${cr.oy.toFixed(1)}); options ${describeOptions()}`);
 
     // 2. Send it.
-    const kept = await sendBuffer(buffer, name, bar, label, 0.05);
+    const made = source?.kind === 'file' || source?.kind === 'timing-test'
+      ? { ...source, opts: { ...opts }, crop: cropper.state } : null; // to edit it again later
+    const kept = await sendBuffer(buffer, name, bar, label, 0.05, made);
     setStatus('ok', `Uploaded. The keyboard now saves it: its screen shows a progress bar, then your GIF plays. If it doesn’t appear, switch the screen to its custom picture with the knob or the screen menu.${kept ? ' It’s also in Your GIFs at the top of this page, to switch back to later.' : ''}`);
   } catch (err) {
     log('ERROR', `screen upload failed: ${err.message}`);
@@ -389,7 +463,7 @@ const failureText = (err) => `${err.busy ? 'The keyboard said it was busy. Wait 
  * Send a built buffer (uploadScreen checks it first), then remember it in Your GIFs and tell the
  * home page. Returns whether the browser kept a copy. Throws if the upload fails.
  */
-async function sendBuffer(buffer, name, bar, label, base) {
+async function sendBuffer(buffer, name, bar, label, base, made = null) {
   const live = ctx.context();
   if (!live.ready) throw new Error(live.reason || 'the keyboard is no longer ready');
   const t0 = performance.now();
@@ -405,7 +479,7 @@ async function sendBuffer(buffer, name, bar, label, base) {
   const sentAt = Date.now();
   let id = null;
   try {
-    id = (await addSent({ name, buffer, sentAt })).id;
+    id = (await addSent({ name, buffer, sentAt, source: made })).id;
     setCurrent(id);
   } catch (err) {
     log('WARN', `screen: couldn’t keep a copy in this browser (${err.message}); the upload itself worked`);
@@ -451,6 +525,8 @@ function renderHistory() {
     thumb.height = HEIGHT;
     thumb.className = 'gif-thumb';
     thumb.setAttribute('aria-hidden', 'true');
+    thumb.dataset.act = 'edit';
+    thumb.title = 'Edit this GIF';
     thumb.getContext('2d').putImageData(e.thumb, 0, 0);
     const info = document.createElement('div');
     info.className = 'gif-info';
@@ -480,7 +556,12 @@ function renderHistory() {
     del.dataset.act = 'delete';
     del.textContent = 'Delete';
     del.setAttribute('aria-label', `Delete ${e.name} from this browser`);
-    actions.append(send, del);
+    const edit = document.createElement('button');
+    edit.type = 'button';
+    edit.dataset.act = 'edit';
+    edit.textContent = 'Edit';
+    edit.setAttribute('aria-label', `Edit ${e.name}: crop, speed and look`);
+    actions.append(send, edit, del);
     li.append(thumb, info, actions);
     return li;
   }));
@@ -495,7 +576,7 @@ function updateHistoryControls() {
   if (!ctx) return;
   const c = ctx.context();
   for (const b of $$('#history-list button[data-act="send"]')) b.disabled = uploading || !c.ready;
-  for (const b of $$('#history-list button[data-act="delete"]')) b.disabled = uploading;
+  for (const b of $$('#history-list button[data-act="delete"], #history-list button[data-act="edit"]')) b.disabled = uploading;
   const reason = uploading ? '' : c.reason;
   $('#history-blocked').textContent = reason;
   $('#history-blocked').hidden = !reason || !history.length;
@@ -511,10 +592,11 @@ function when(t) {
 function setupHistory() {
   const list = $('#history-list');
   list.addEventListener('click', (e) => {
-    const b = e.target.closest('button[data-act]');
-    if (!b) return;
+    const b = e.target.closest('[data-act]');
+    if (!b || b.disabled) return;
     const id = b.closest('li').dataset.id;
-    if (b.dataset.act === 'send') sendSaved(id);
+    if (b.dataset.act === 'edit') editSaved(id);
+    else if (b.dataset.act === 'send') sendSaved(id);
     else if (b.dataset.act === 'delete') removeSaved(b, id);
   });
   // Play a GIF while it's pointed at or focused (not when the system asks for reduced motion).

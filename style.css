@@ -369,3 +369,12 @@ button.kb-key[aria-pressed="true"] span { outline: 2px solid var(--accent); outl
   .gif-item { grid-template-columns: 6.5rem 1fr; }
   .gif-actions { grid-column: 1 / -1; justify-content: start; }
 }
+
+/* The GIF on the home keyboard's screen opens it in the editor; so does a Your GIFs thumbnail. */
+.kb-screen-btn { all: unset; display: block; inline-size: 100%; block-size: 100%; cursor: pointer; border-radius: 3px; }
+.kb-screen-btn:hover .kb-screen-img { filter: brightness(1.15); }
+.kb-screen-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.gif-thumb[data-act="edit"] { cursor: pointer; }
+.gif-thumb[data-act="edit"]:hover { filter: brightness(1.1); }
+#h-crop:focus { outline: none; }
+#edit-note { margin-block: .25rem .5rem; }
