@@ -56,6 +56,13 @@ picture, through the same checks as any upload (1–107 frames). Sending the
 same GIF twice keeps one copy. **Delete** (click twice) removes one; clearing
 this site's data in the browser removes them all.
 
+**Edit** (or clicking a GIF's thumbnail, or the GIF on the home keyboard's
+screen) opens it in the editor with the original file and the settings it was
+sent with: crop, turn, look, frames and speed. Uploading sends the changed
+version as a new entry; the earlier one stays. GIFs sent before originals were
+kept (release 2026.12.17-2) open as they were sent, at 240 × 135, with neutral
+settings, since their crop and look are already in the pictures.
+
 **Use a timing test instead** (step 1) loads a made-up animation, the numbers
 1 to 20 at 125 ms each, to check that the keyboard plays at the speed the page
 shows under *One loop*: about 2.4 s at 1× and 10 s at ¼×. The page sends each
@@ -263,7 +270,7 @@ script files are mixed can look as if nothing changed. Before each merge, stamp
 a new version:
 
 ```bash
-tools/release.sh 2026.12.17-2
+tools/release.sh 2026.12.18-1
 ```
 
 This adds `?v=<version>` to the stylesheet, the entry script and every module

@@ -6,7 +6,7 @@
 // Crop maths, in screen pixels: the picture is drawn at scale s (screen px per picture px) with
 // its top-left corner at (ox, oy) relative to the screen's top-left corner.
 
-import { WIDTH, HEIGHT } from './screen.js?v=2026.12.17-2';
+import { WIDTH, HEIGHT } from './screen.js?v=2026.12.18-1';
 
 export const MAX_ZOOM = 4;
 const VIEW = 0.62; // share of the editor's width the screen frame takes up
@@ -47,6 +47,18 @@ export class Cropper {
 
   /** The crop, for drawing a frame onto a 240 × 135 canvas. */
   get crop() { return { s: this.scale, ox: this.ox, oy: this.oy }; }
+
+  /** Zoom and position, to save with a GIF and put back later with restore(). */
+  get state() { return { zoom: this.zoom, ox: this.ox, oy: this.oy }; }
+
+  /** Put back a saved state (after setMedia() for the same picture and turn). */
+  restore({ zoom, ox, oy }) {
+    if (!this.w || ![zoom, ox, oy].every(Number.isFinite)) return;
+    this.zoom = Math.min(MAX_ZOOM, Math.max(this.minZoom, zoom));
+    this.ox = ox;
+    this.oy = oy;
+    this.changed();
+  }
 
   /** Start on a new picture (or a new rotation): centred, filling the screen or showing all of it. */
   setMedia(width, height) {

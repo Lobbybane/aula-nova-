@@ -4,7 +4,7 @@
 // Data packet: 0 effect | 1-3 R G B | 8 rainbow | 9 brightness | 10 speed | 11 direction | 14-15 AA 55.
 // Only effects 0–19 are sent; per-key mode (0x80) and real-time lighting are not part of this tool.
 
-import { EFFECTS } from './parse.js?v=2026.12.17-2';
+import { EFFECTS } from './parse.js?v=2026.12.18-1';
 
 export const LIGHT_OP = 0x13;
 export const FINALIZE_OP = 0xf0;
