@@ -6,8 +6,8 @@
   <meta name="color-scheme" content="light dark">
   <script>try { document.querySelector('meta[name="color-scheme"]').content = localStorage.getItem('nova75.colorScheme') ?? 'light dark'; } catch {}</script>
   <title>NOVA75 Configurator</title>
-  <link rel="stylesheet" href="style.css?v=2026.12.21-1">
-  <script type="module" src="js/app.js?v=2026.12.21-1"></script>
+  <link rel="stylesheet" href="style.css?v=2026.12.21-2">
+  <script type="module" src="js/app.js?v=2026.12.21-2"></script>
 </head>
 <body>
   <header class="bar">
@@ -221,6 +221,7 @@
                 <input type="range" id="fixed-ms" min="30" max="500" step="10" value="100">
                 <output id="fixed-out" for="fixed-ms">100 ms</output>
               </div>
+              <label><input type="checkbox" id="repeat" checked> <span><strong>Repeat frames so the keyboard plays slower</strong><span class="hint">The keyboard shows every frame for about 0.04 s, whatever time it’s given. To play slower, each frame is sent several times (up to the keyboard’s 107 frames in all). Uploads take longer: up to about 4 minutes.</span></span></label>
             </fieldset>
             <fieldset id="trim" class="choices" hidden>
               <legend>That's <span id="trim-count"></span> frames, but the keyboard holds up to 107. Which should it keep?</legend>
@@ -238,7 +239,7 @@
         <section class="card step" aria-labelledby="h-upload">
           <h2 id="h-upload"><span class="num" aria-hidden="true">5</span> Upload</h2>
           <p id="upload-summary"></p>
-          <p id="timing-test-help" class="notice" hidden>After uploading, time how long the keyboard takes to count from 1 to 20, and compare it with <strong>One loop</strong> in step 4 (about 2.4 seconds at 1×, 10 seconds at ¼×). Try both speeds and tell me the times you measure.</p>
+          <p id="timing-test-help" class="notice" hidden>After uploading, time how long the keyboard takes to count from 1 to 20, and compare it with what step 4 says the keyboard will take. Try it with <strong>Repeat frames</strong> on and off, and tell me the times you measure.</p>
           <p class="notice warn">This replaces the picture on the keyboard's screen. The factory animation can't be saved first, so this page can't put it back.</p>
           <div class="row">
             <button type="button" id="btn-upload" class="primary big" disabled>Upload to keyboard</button>

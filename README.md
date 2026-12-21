@@ -66,9 +66,16 @@ settings, since their crop and look are already in the pictures.
 **Use a timing test instead** (step 1) loads a made-up animation, the numbers
 1 to 20 at 125 ms each, to check that the keyboard plays at the speed the page
 shows under *One loop*: about 2.4 s at 1× and 10 s at ¼×. The page sends each
-frame's time as one byte in 20 ms steps (as nova75 and f108-pro document). On a
-real NOVA75 the timing test played at the expected speeds (about 3 s at 1×,
-10 s at ¼×), but some GIFs were reported to play much faster than sent.
+frame's time as one byte in 20 ms steps (as nova75 and f108-pro document).
+
+On a real NOVA75, numbered frames showed the keyboard plays every frame but
+shows each one for about 0.04 s whatever time it's sent (¼× and fixed 500 ms
+both played a 22-frame GIF in under a second). So **Repeat frames so the
+keyboard plays slower** (step 4, on by default) sends a frame that should show
+longer several times, about one copy per 40 ms, up to the keyboard's 107 frames
+in all; each copy keeps its share of the time, so the loop is still right if a
+keyboard does use the times. Step 4 says how long one loop will take on the
+keyboard. Repeats make uploads longer (107 frames is about 4 minutes).
 
 **Number the frames** (step 4, Testing) prints each frame's number and the time
 it should show (for example "7/22" and "0.28 s") in the top-left corner of every
@@ -276,7 +283,7 @@ script files are mixed can look as if nothing changed. Before each merge, stamp
 a new version:
 
 ```bash
-tools/release.sh 2026.12.21-1
+tools/release.sh 2026.12.21-2
 ```
 
 This adds `?v=<version>` to the stylesheet, the entry script and every module
