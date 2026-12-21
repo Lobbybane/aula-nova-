@@ -3,17 +3,17 @@
 // are read back after saving to check them. The keyboard can't report its Fn layer, so the page
 // remembers the Fn layer it last saved in this browser.
 
-import { log } from './log.js?v=2026.12.18-1';
-import { OP } from './protocol.js?v=2026.12.18-1';
-import { parseRemap, parseMacros, hidName } from './parse.js?v=2026.12.18-1';
-import { KEYS, KEY_BY_INDEX, keyName } from './layout.js?v=2026.12.18-1';
-import { renderKeyboard } from './keyboard.js?v=2026.12.18-1';
+import { log } from './log.js?v=2026.12.21-1';
+import { OP } from './protocol.js?v=2026.12.21-1';
+import { parseRemap, parseMacros, hidName } from './parse.js?v=2026.12.21-1';
+import { KEYS, KEY_BY_INDEX, keyName } from './layout.js?v=2026.12.21-1';
+import { renderKeyboard } from './keyboard.js?v=2026.12.21-1';
 import {
   TARGETS, MEDIA, MODIFIERS, LOCKED, MAX_LOOPS, actionsFromTable, buildRemapTable, describeAction, sameAction,
-} from './remap.js?v=2026.12.18-1';
+} from './remap.js?v=2026.12.21-1';
 import {
   MAX_MACROS, MIN_DELAY, MAX_DELAY, SIZE_LIMIT, AREA_LEN, compile, untypeable, macrosFromArea, buildMacroBuffer, macroSize, summarize,
-} from './macros.js?v=2026.12.18-1';
+} from './macros.js?v=2026.12.21-1';
 
 const $ = (sel) => document.querySelector(sel);
 const $$ = (sel) => [...document.querySelectorAll(sel)];

@@ -5,14 +5,14 @@
 // Every option here only changes the pixels and frame times that are prepared in the browser.
 // The upload itself (protocol.js uploadScreen) and its checks are the same whatever is chosen.
 
-import { log } from './log.js?v=2026.12.18-1';
-import { openMedia, MediaError, timingTest } from './media.js?v=2026.12.18-1';
-import { Cropper, drawCropped, orientInto, turnedSize, MAX_ZOOM } from './cropper.js?v=2026.12.18-1';
+import { log } from './log.js?v=2026.12.21-1';
+import { openMedia, MediaError, timingTest } from './media.js?v=2026.12.21-1';
+import { Cropper, drawCropped, orientInto, turnedSize, MAX_ZOOM } from './cropper.js?v=2026.12.21-1';
 import {
   WIDTH, HEIGHT, MAX_FRAMES, MIN_MS, MAX_MS, PAGE_SIZE, pagesFor, pickFrames, sequence, shownMs, quantize, dither, buildBuffer,
   framesFromBuffer,
-} from './screen.js?v=2026.12.18-1';
-import { addSent, listGifs, getBuffer, getSource, deleteGif, migrateOld } from './gif-history.js?v=2026.12.18-1';
+} from './screen.js?v=2026.12.21-1';
+import { addSent, listGifs, getBuffer, getSource, deleteGif, migrateOld } from './gif-history.js?v=2026.12.21-1';
 
 const $ = (sel) => document.querySelector(sel);
 const $$ = (sel) => [...document.querySelectorAll(sel)];
@@ -24,7 +24,7 @@ const SPEEDS = [0.25, 1 / 3, 0.5, 2 / 3, 0.75, 1, 1.25, 1.5, 2, 3, 4];
 const SPEED_TEXT = ['¼×', '⅓×', '½×', '⅔×', '¾×', '1× (as in the GIF)', '1¼×', '1½×', '2×', '3×', '4×'];
 
 const LOOK_DEFAULTS = { rotate: 0, flipH: false, flipV: false, fit: 'fill', background: '#000000', brightness: 100, contrast: 100, saturation: 100, sharp: false, dither: false };
-const TIMING_DEFAULTS = { direction: 'forward', timing: 'gif', speed: 5, fixedMs: 100, trim: 'spread' };
+const TIMING_DEFAULTS = { direction: 'forward', timing: 'gif', speed: 5, fixedMs: 100, trim: 'spread', stamp: false };
 
 let ctx; // { context(), setBusy(on, what), onUploaded(result), onHistory(list, currentId) } from app.js
 let media = null;
@@ -91,6 +91,7 @@ export function initScreenView(hooks) {
   }
   $('#speed').addEventListener('input', (e) => { opts.speed = Number(e.target.value); recompute(); });
   $('#fixed-ms').addEventListener('input', (e) => { opts.fixedMs = Number(e.target.value); recompute(); });
+  $('#stamp').addEventListener('change', (e) => { opts.stamp = e.target.checked; renderPreview(); });
   $('#btn-reset-timing').addEventListener('click', () => {
     Object.assign(opts, TIMING_DEFAULTS, { from: 0, to: media ? media.durations.length - 1 : 0 });
     recompute();
@@ -278,6 +279,7 @@ function syncControls() {
   for (const id of ['brightness', 'contrast', 'saturation']) setSlider(id, opts[id], `${opts[id]}%`);
   $('#sharp').checked = opts.sharp;
   $('#dither').checked = opts.dither;
+  $('#stamp').checked = opts.stamp;
   setSlider('speed', opts.speed, SPEED_TEXT[opts.speed]);
   setSlider('fixed-ms', opts.fixedMs, `${opts.fixedMs} ms · ${(1000 / opts.fixedMs).toFixed(opts.fixedMs > 100 ? 1 : 0)} frames a second`, 'fixed-out');
   $('#speed-row').hidden = opts.timing !== 'gif';
@@ -350,12 +352,36 @@ async function preparedFrame(index, canvas) {
 }
 
 /** The final 240 × 135 pixels for a prepared frame, as the keyboard gets them (before RGB565). */
-function finalPixels(source) {
+function finalPixels(source, mark = null) {
   drawCropped(workCtx, source, cropper.crop, cropper.w, cropper.h, look());
+  if (opts.stamp && mark) drawStamp(workCtx, mark);
   const img = workCtx.getImageData(0, 0, WIDTH, HEIGHT);
   if (opts.dither) dither(img.data);
   return img;
 }
+
+/**
+ * A test aid: print the frame number and how long the keyboard should show it in the corner, so
+ * you can watch whether the keyboard shows every frame, and for how long.
+ */
+function drawStamp(g, { n, total, ms }) {
+  const big = `${n}/${total}`;
+  const small = `${(ms / 1000).toFixed(2)} s`;
+  g.save();
+  g.font = 'bold 24px system-ui, sans-serif';
+  const w = Math.max(g.measureText(big).width, 54) + 12;
+  g.fillStyle = '#000';
+  g.fillRect(0, 0, w, 48);
+  g.fillStyle = '#fff';
+  g.textBaseline = 'top';
+  g.fillText(big, 6, 3);
+  g.font = 'bold 14px system-ui, sans-serif';
+  g.fillStyle = '#ffd54a';
+  g.fillText(small, 6, 29);
+  g.restore();
+}
+
+let previewMark = null; // which frame the preview is showing, for the frame numbers
 
 function stopPlayback() {
   playToken++;
@@ -384,6 +410,7 @@ async function play(token) {
     }
     if (token !== playToken) return;
     cropper.setFrame({ source: turned, release() {} });
+    previewMark = { n: k + 1, total: selection.length, ms: shownMs(f.ms) };
     renderPreview();
     if (!playing || selection.length === 1) return;
     await sleep(shownMs(f.ms));
@@ -400,7 +427,7 @@ function onCropChange() {
 /** The preview shows exactly the 240 × 135 pixels, in the 16-bit colour the screen uses. */
 function renderPreview() {
   if (!cropper.frame || !media) return;
-  const img = finalPixels(cropper.frame.source);
+  const img = finalPixels(cropper.frame.source, previewMark);
   quantize(img.data);
   $('#preview-canvas').getContext('2d').putImageData(img, 0, 0);
 }
@@ -432,7 +459,8 @@ async function upload() {
     const frames = [];
     for (let i = 0; i < selection.length; i++) {
       label.textContent = `Preparing frame ${i + 1} of ${selection.length}…`;
-      const img = finalPixels(await preparedFrame(selection[i].index, scratch));
+      const mark = { n: i + 1, total: selection.length, ms: shownMs(selection[i].ms) };
+      const img = finalPixels(await preparedFrame(selection[i].index, scratch), mark);
       frames.push({ rgba: img.data.slice(), ms: selection[i].ms });
       bar.value = (i + 1) / selection.length * 0.05;
     }
@@ -711,7 +739,7 @@ function describeOptions() {
   return [
     `frames ${o.from + 1}-${o.to + 1}`, o.direction, o.timing === 'fixed' ? `${o.fixedMs} ms each` : `speed ${SPEEDS[o.speed].toFixed(2)}x`,
     `trim ${o.trim}`, `turn ${o.rotate}`, o.flipH && 'mirror', o.flipV && 'flip', o.fit, o.fit === 'fit' && `bg ${o.background}`,
-    `filter ${filterText()}`, o.sharp && 'sharp', o.dither && 'dither',
+    `filter ${filterText()}`, o.sharp && 'sharp', o.dither && 'dither', o.stamp && 'frame numbers',
   ].filter(Boolean).join(', ');
 }
 
