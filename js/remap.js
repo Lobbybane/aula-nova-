@@ -9,8 +9,8 @@
 //   06 macro loops 00  run stored macro (0-99) `loops` times
 // Slots of other types are only kept if the keyboard already held them.
 
-import { KEYS, KEY_BY_INDEX, keyName } from './layout.js?v=2026.12.21-2';
-import { hidName } from './parse.js?v=2026.12.21-2';
+import { KEYS, KEY_BY_INDEX, keyName } from './layout.js?v=2026.12.21-3';
+import { hidName } from './parse.js?v=2026.12.21-3';
 
 export const TABLE_LEN = 576;
 export const REMAP_OP = { normal: 0x11, fn: 0x27 };
