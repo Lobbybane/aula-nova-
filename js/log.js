@@ -27,31 +27,9 @@ function stamp(d) {
  */
 export function log(kind, msg, { iface, bytes } = {}) {
   const e = { time: new Date(), kind, iface, msg, bytes: bytes ? Uint8Array.from(bytes) : null };
-  if (held && iface === 'cfg') {
-    held.push(e);
-    return;
-  }
   entries.push(e);
   if (kind === 'ERROR') console.error(msg);
   render(e);
-}
-
-// While held, configuration-interface entries wait here; release(true) logs them, release(false)
-// drops them. Used for the repeated lighting check, which only fills the log when something changed.
-let held = null;
-
-export function hold() {
-  held = [];
-}
-
-export function release(keep) {
-  const h = held ?? [];
-  held = null;
-  if (!keep) return;
-  for (const e of h) {
-    entries.push(e);
-    render(e);
-  }
 }
 
 // New entries are drawn once per animation frame, so a long upload (one line per page) stays smooth.

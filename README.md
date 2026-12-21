@@ -100,17 +100,6 @@ keyboard's 19 built-in effects, or turns the backlight off:
 
 Per-key colours and real-time lighting are not part of this tool yet.
 
-**Following the keyboard.** The keyboard doesn't tell the computer when its
-lighting is changed with its own Fn shortcuts. So while Home or Lighting is open
-(and the tab is in front), the page reads the lighting again every 5 seconds,
-with the same read-only `04 18` → `04 12` → `04 02` read it does at startup, and
-when the tab comes back into view. A change updates the keyboard picture and the
-Lighting controls (choices you haven't applied are kept). These reads go in the
-log only when the lighting changed or a read failed. **Follow changes made on
-the keyboard** on the Lighting page turns it off. Whether the keyboard reports a
-Fn change straight away depends on when its firmware saves it; that's still to
-be confirmed on a real NOVA75.
-
 **Keys and macros** (the *Change keys* button, or `#/keys`):
 
 1. Pick **On its own** or **With Fn held**, then click a key on the picture.
@@ -294,7 +283,7 @@ script files are mixed can look as if nothing changed. Before each merge, stamp
 a new version:
 
 ```bash
-tools/release.sh 2026.12.21-3
+tools/release.sh 2026.12.21-2
 ```
 
 This adds `?v=<version>` to the stylesheet, the entry script and every module

@@ -9,7 +9,7 @@
 // buffers share one entry (keyed by their SHA-256), so sending the same GIF twice just moves it to
 // the top.
 
-import { buildBuffer, framesFromBuffer, PAGE_SIZE } from './screen.js?v=2026.12.21-3';
+import { buildBuffer, framesFromBuffer, PAGE_SIZE } from './screen.js?v=2026.12.21-2';
 
 const DB = 'nova75';
 const GIFS = 'gifs';

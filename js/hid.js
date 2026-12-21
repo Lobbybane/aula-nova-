@@ -1,8 +1,8 @@
 // WebHID helpers: summarise what the browser exposes for each interface of the keyboard.
 // Nothing in this file sends data to the device.
 
-import { log, hex16 } from './log.js?v=2026.12.21-3';
-import { EXPECTED } from './identity.js?v=2026.12.21-3';
+import { log, hex16 } from './log.js?v=2026.12.21-2';
+import { EXPECTED } from './identity.js?v=2026.12.21-2';
 
 /** Size in bytes of one report, from its descriptor items (excludes the report-ID byte). */
 export const reportBytes = (report) =>
