@@ -6,7 +6,7 @@
 // Clock packet:    0 00 | 1 profile 01 | 2 5A | 3 year-2000 | 4 month | 5 day | 6 hour | 7 minute
 //                  | 8 second | 9 00 | 10 weekday (0 = Sunday) | 62-63 AA 55
 
-import { SLEEP } from './parse.js?v=2026.12.21-3';
+import { SLEEP } from './parse.js?v=2026.12.21-4';
 
 export const SETTINGS_OP = 0x17;
 export const CLOCK_OP = 0x28;

@@ -3,26 +3,23 @@
 // (#/settings): function settings and the screen clock. Details (#/details): safety checks, raw
 // readings and the packet log. Every write happens only once the identity checks and reads passed.
 
-import { initLog, log, logText, clearLog, hex16, hold, release } from './log.js?v=2026.12.21-3';
-import { describe, logDescription, openVendorInterfaces, collectionText, roleOf, ROLE_LABEL } from './hid.js?v=2026.12.21-3';
-import { EXPECTED, evaluate } from './identity.js?v=2026.12.21-3';
-import { Nova75, OP } from './protocol.js?v=2026.12.21-3';
-import { readAll, buildBackup, SECTIONS } from './reads.js?v=2026.12.21-3';
-import { renderKeyboard } from './keyboard.js?v=2026.12.21-3';
-import { paintEffect, isAnimated } from './light-preview.js?v=2026.12.21-3';
-import { FACTORY } from './lighting.js?v=2026.12.21-3';
-import { parseLighting } from './parse.js?v=2026.12.21-3';
-import { getBuffer } from './gif-history.js?v=2026.12.21-3';
-import { framesFromBuffer } from './screen.js?v=2026.12.21-3';
-import { KEY_BY_INDEX, keyName } from './layout.js?v=2026.12.21-3';
-import { USER_LIGHT } from './parse.js?v=2026.12.21-3';
-import { initScreenView, update as updateScreenView, loadHistory, editSaved } from './screen-view.js?v=2026.12.21-3';
-import { initLightingView, update as updateLightingView, setLightingVisible } from './lighting-view.js?v=2026.12.21-3';
-import { initKeysView, update as updateKeysView } from './keys-view.js?v=2026.12.21-3';
-import { initSettingsView, update as updateSettingsView, setSettingsVisible } from './settings-view.js?v=2026.12.21-3';
+import { initLog, log, logText, clearLog, hex16 } from './log.js?v=2026.12.21-4';
+import { describe, logDescription, openVendorInterfaces, collectionText, roleOf, ROLE_LABEL } from './hid.js?v=2026.12.21-4';
+import { EXPECTED, evaluate } from './identity.js?v=2026.12.21-4';
+import { Nova75 } from './protocol.js?v=2026.12.21-4';
+import { readAll, buildBackup, SECTIONS } from './reads.js?v=2026.12.21-4';
+import { renderKeyboard } from './keyboard.js?v=2026.12.21-4';
+import { getBuffer } from './gif-history.js?v=2026.12.21-4';
+import { framesFromBuffer } from './screen.js?v=2026.12.21-4';
+import { KEY_BY_INDEX, keyName } from './layout.js?v=2026.12.21-4';
+import { USER_LIGHT } from './parse.js?v=2026.12.21-4';
+import { initScreenView, update as updateScreenView, loadHistory, editSaved } from './screen-view.js?v=2026.12.21-4';
+import { initLightingView, update as updateLightingView, setLightingVisible } from './lighting-view.js?v=2026.12.21-4';
+import { initKeysView, update as updateKeysView } from './keys-view.js?v=2026.12.21-4';
+import { initSettingsView, update as updateSettingsView, setSettingsVisible } from './settings-view.js?v=2026.12.21-4';
 
 /** Release version: stamped by tools/release.sh into every file URL, and shown in the footer. */
-const RELEASE = '2026.12.21-3';
+const RELEASE = '2026.12.21-4';
 
 const $ = (sel) => document.querySelector(sel);
 
@@ -72,9 +69,7 @@ function route() {
   setLightingVisible(view === 'lighting');
   setSettingsVisible(view === 'settings');
   homeVisible = view === 'home';
-  watchVisible = view === 'home' || view === 'lighting';
   runHomeMotion();
-  if (watchVisible) checkLighting();
   $('#link-details').hidden = view === 'details';
   document.title = VIEWS[view];
   window.scrollTo(0, 0);
@@ -202,83 +197,9 @@ async function readSettings() {
   state.busyWhat = '';
   if (state.reads.ok) {
     state.lastGood = state.reads;
-    watchTimer = setTimeout(checkLighting, WATCH_MS);
     log('INFO', `read complete: every reply checks out${state.reads.warnings.length ? ` (${state.reads.warnings.length} note(s))` : ''}`);
   }
   renderAll();
-}
-
-// ------------------------------------------------------------------ following the keyboard's lighting
-
-// The keyboard doesn't tell the computer when its lighting is changed with its own Fn shortcuts, so
-// while Home or Lighting is open the page reads the lighting again every few seconds (the same
-// read-only 04 12 read as at startup). Those reads only appear in the log when something changed.
-const WATCH_MS = 5000;
-const WATCH_KEY = 'nova75.followLighting';
-let watchVisible = true;
-let watchTimer = 0;
-let checking = false;
-let watchNoted = false;
-
-const following = () => localStorage.getItem(WATCH_KEY) !== 'off';
-
-async function checkLighting() {
-  clearTimeout(watchTimer);
-  const good = state.reads?.ok ? state.reads : null;
-  const can = following() && watchVisible && document.visibilityState === 'visible'
-    && state.kb && good?.sections.lighting && !state.busy && !checking;
-  if (!can) {
-    if (following() && state.kb) watchTimer = setTimeout(checkLighting, WATCH_MS);
-    return;
-  }
-  if (!watchNoted) {
-    log('INFO', `following the keyboard's lighting: reading it again every ${WATCH_MS / 1000} s while Home or Lighting is open (read-only; logged only when it changes)`);
-    watchNoted = true;
-  }
-  checking = true;
-  const kb = state.kb;
-  const before = good.sections.lighting.raw;
-  let keep = false;
-  try {
-    hold();
-    const data = await kb.read(OP.READ_LIGHT, 1);
-    const parsed = parseLighting(data);
-    if (parsed.problems.length) {
-      keep = true;
-      release(true);
-      for (const p of parsed.problems) log('ERROR', `Lighting effect: ${p}`);
-      onWritten('lighting', { ...parsed, raw: data }, false, parsed.problems.join('; '));
-      log('ERROR', 'stopped following the lighting: the reply didn’t match the docs');
-    } else if (state.kb === kb && !sameBytes(data, before)) {
-      keep = true;
-      release(true);
-      onWritten('lighting', { ...parsed, raw: data }, true);
-      log('INFO', `lighting changed on the keyboard: ${parsed.value.modeText}, brightness ${parsed.value.brightness}, speed ${parsed.value.speed}`);
-    }
-  } catch (err) {
-    keep = true;
-    release(true);
-    log('WARN', `lighting check failed: ${err.message}`);
-  } finally {
-    if (!keep) release(false);
-    checking = false;
-  }
-  renderAll();
-  if (state.reads?.ok) watchTimer = setTimeout(checkLighting, WATCH_MS);
-}
-
-const sameBytes = (a, b) => !!a && !!b && a.length === b.length && a.every((x, i) => x === b[i]);
-
-function setupFollow() {
-  const box = $('#follow-lighting');
-  box.checked = following();
-  box.addEventListener('change', () => {
-    localStorage.setItem(WATCH_KEY, box.checked ? 'on' : 'off');
-    log('INFO', `following the keyboard's lighting turned ${box.checked ? 'on' : 'off'}`);
-    checkLighting();
-  });
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkLighting(); });
-  window.addEventListener('focus', () => checkLighting());
 }
 
 function downloadBackup() {
@@ -373,11 +294,11 @@ async function onHistory(list, currentId) {
   renderAll();
 }
 
-// ------------------------------------------------------------------ home keyboard: moving preview
-// The home keyboard plays the lighting effect that was read from the keyboard (simulated, as on the
-// Lighting page) and, on its screen, the last picture sent from this browser. One Pause button stops
-// both; it starts paused if the system asks for reduced motion. Nothing runs while another page is
-// shown.
+// ------------------------------------------------------------------ home keyboard: screen picture
+// The home keyboard is drawn unlit: the keyboard doesn't report lighting changed with Fn shortcuts,
+// so showing the saved effect would often be wrong. Its screen plays the last picture sent from this
+// browser. The Pause button stops it; it starts paused if the system asks for reduced motion.
+// Nothing runs while another page is shown.
 
 const kbScreen = document.createElement('canvas');
 kbScreen.width = 240;
@@ -396,34 +317,14 @@ kbScreenButton.addEventListener('click', () => {
 });
 let homeVisible = true;
 let homePlaying = !matchMedia('(prefers-reduced-motion: reduce)').matches;
-let homeLight = null; // the lighting effect being shown, or null
-let lightFrame = 0;
-let lightStart = 0;
-let lightPausedAt = 1.3; // seconds into the effect while paused
-let lightDrawn = 0;
 let screenTimer = 0;
 let screenAt = 0; // frame index on the keyboard picture's screen
 
-const homeMoves = () => (!!homeLight && isAnimated(homeLight.mode)) || (state.screen?.frames.length ?? 0) > 1;
+const homeMoves = () => (state.screen?.frames.length ?? 0) > 1;
 
 function runHomeMotion() {
-  cancelAnimationFrame(lightFrame);
   clearTimeout(screenTimer);
   const run = homeVisible && homePlaying;
-  // lighting
-  if (homeLight && isAnimated(homeLight.mode) && run) {
-    lightStart = performance.now() - lightPausedAt * 1000;
-    const tick = (now) => {
-      if (now - lightDrawn > 33) {
-        lightDrawn = now;
-        lightPausedAt = (now - lightStart) / 1000;
-        paintEffect($('#kb-main'), homeLight, lightPausedAt);
-      }
-      lightFrame = requestAnimationFrame(tick);
-    };
-    lightFrame = requestAnimationFrame(tick);
-  }
-  // screen
   const frames = state.screen?.frames ?? [];
   if (!frames.length) return;
   screenAt %= frames.length;
@@ -464,29 +365,15 @@ function renderHome() {
   const s = (state.reads?.ok ? state.reads : state.lastGood ?? state.reads)?.sections ?? {};
   const L = s.lighting?.value;
 
-  // Keyboard picture: the lighting as it was read (a moving preview for moving effects), and on its
-  // screen the last picture sent from this browser.
-  let paint = () => ({});
-  let brightness = 1;
-  homeLight = null;
-  if (L && L.mode === USER_LIGHT) {
-    brightness = Math.max(0.2, L.brightness / 5);
-    const colors = s.perkey?.value.colors ?? new Map();
-    paint = (k) => ({ color: colors.get(k.index) });
-  } else if (L && L.mode !== 0) {
-    homeLight = L;
-  } else if (L && L.factory) {
-    homeLight = FACTORY; // never changed: the keyboard reports zeros but shows its factory effect
-  }
+  // Keyboard picture: unlit keys, and on its screen the last picture sent from this browser.
   if (state.screen) {
     const label = state.screen.id ? `Edit “${state.screen.name}”: crop, speed and look` : `Screen: “${state.screen.name}”. Open the Screen page`;
     kbScreenButton.setAttribute('aria-label', label);
     kbScreenButton.title = state.screen.id ? 'Click to edit this GIF' : 'Open the Screen page';
   }
-  renderKeyboard($('#kb-main'), paint, { brightness, screen: state.screen ? kbScreenButton : null });
-  if (homeLight) paintEffect($('#kb-main'), homeLight, lightPausedAt);
+  renderKeyboard($('#kb-main'), () => ({}), { screen: state.screen ? kbScreenButton : null });
   $('#btn-home-play').hidden = !homeMoves();
-  $('#btn-home-play').textContent = homePlaying ? 'Pause animation' : 'Play animation';
+  $('#btn-home-play').textContent = homePlaying ? 'Pause GIF' : 'Play GIF';
   runHomeMotion();
 
   // Caption and buttons
@@ -512,11 +399,11 @@ function renderHome() {
   }
   else if (!state.reads) caption.textContent = 'Connected.';
   else if (!state.reads.ok) {
-    caption.textContent = L ? lightingSentence(L) : 'Connected.';
+    caption.textContent = 'Connected.';
     showNotice(notice, 'warn', state.reads.error?.busy
       ? 'The keyboard said it was busy and didn’t answer. Wait a few seconds, then click Read again.'
       : 'Some settings couldn’t be read safely, so nothing will be changed.');
-  } else caption.textContent = lightingSentence(L);
+  } else caption.textContent = state.screen?.id ? 'Connected. Click the screen to edit its GIF.' : 'Connected.';
 
   // Screen card
   const sc = state.screen;
@@ -561,14 +448,6 @@ function showNotice(el, kind, text) {
   a.href = '#/details';
   a.textContent = 'See technical details';
   el.append(a);
-}
-
-function lightingSentence(L) {
-  if (L.mode === 0 && L.factory) return 'Lighting: factory setting. The keyboard only reports its lighting once it has been changed, so the picture shows the factory rainbow wave.';
-  if (L.mode === 0) return 'Backlight is off.';
-  if (L.mode === USER_LIGHT) return 'Lighting: your own per-key colours.';
-  const colour = L.rainbow ? 'rainbow colours' : `#${hexColor(L.color)}`;
-  return `Lighting: ${L.modeText} in ${colour}. The picture is ${isAnimated(L.mode) ? 'a rough preview' : 'a preview'}.`;
 }
 
 function lightingFacts(L) {
@@ -838,7 +717,6 @@ function start() {
   $('#btn-clear-log').addEventListener('click', () => { clearLog(); log('INFO', 'log cleared'); });
   setupCopy();
   setupTheme();
-  setupFollow();
   $('#btn-home-play').addEventListener('click', () => {
     homePlaying = !homePlaying;
     renderAll();

@@ -6,8 +6,8 @@
   <meta name="color-scheme" content="light dark">
   <script>try { document.querySelector('meta[name="color-scheme"]').content = localStorage.getItem('nova75.colorScheme') ?? 'light dark'; } catch {}</script>
   <title>NOVA75 Configurator</title>
-  <link rel="stylesheet" href="style.css?v=2026.12.21-3">
-  <script type="module" src="js/app.js?v=2026.12.21-3"></script>
+  <link rel="stylesheet" href="style.css?v=2026.12.21-4">
+  <script type="module" src="js/app.js?v=2026.12.21-4"></script>
 </head>
 <body>
   <header class="bar">
@@ -34,7 +34,7 @@
       <div id="stage-actions" class="stage-actions">
         <button type="button" id="btn-connect-stage" class="primary big">Connect keyboard</button>
         <button type="button" id="btn-refresh" class="ghost" hidden>Read again</button>
-        <button type="button" id="btn-home-play" class="ghost" hidden>Pause animation</button>
+        <button type="button" id="btn-home-play" class="ghost" hidden>Pause GIF</button>
       </div>
       <p id="connect-note" class="hint">Your browser asks you to pick the keyboard each time it’s plugged in, because the keyboard has no serial number for the browser to remember it by. While it stays plugged in, this page reconnects by itself, even after a reload.</p>
       <div id="home-notice" class="notice" hidden></div>
@@ -324,7 +324,6 @@
           <p id="light-blocked" class="hint"></p>
           <div id="light-status" role="status"></div>
           <p class="hint">The keyboard keeps this lighting after you unplug it. You can change it again here at any time, or with the keyboard's own Fn shortcuts.</p>
-          <div class="choices"><label><input type="checkbox" id="follow-lighting" checked> <span><strong>Follow changes made on the keyboard</strong><span class="hint">The keyboard doesn’t tell the computer when you change its lighting with Fn shortcuts, so while Home or Lighting is open this page reads the lighting again every 5 seconds (read-only) and updates to match. Changes you haven’t applied here are kept.</span></span></label></div>
         </section>
       </div>
     </div>
