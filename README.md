@@ -21,7 +21,7 @@ Firmware flashing will never be part of this tool.
 
 The main screen shows your keyboard. Once you connect, the page reads the
 keyboard's lighting and settings by itself (read-only) and shows them on the
-picture and the cards below it. **Save backup** downloads them as a file.
+cards below the picture. **Save backup** downloads them as a file.
 
 **Screen** (the *Upload a GIF* button, or `#/screen`) puts your own GIF or
 picture on the keyboard's 240 × 135 screen:
@@ -127,14 +127,14 @@ Per-key colours and real-time lighting are not part of this tool yet.
   that the sleep timer and the locks take effect on a NOVA75, so check after
   saving.
 
-**Home keyboard.** The keyboard picture plays the lighting effect read from
-the keyboard (a rough preview; a keyboard still on its factory setting shows
-the factory rainbow wave), and its screen shows the last picture sent from this
-browser (from Your GIFs; **Switch GIF** on the Screen card goes there). The
-keyboard can't send
-its screen back, so if it was changed another way the picture may be out of
-date. **Pause animation** stops both; they start paused if your system asks for
-reduced motion.
+**Home keyboard.** The keyboard picture is drawn unlit. The keyboard doesn't
+report lighting changed with Fn shortcuts and its read-back only returns the
+effect last saved by this page or the official driver, so a lit picture would
+often be wrong. The Lighting card shows that saved effect, which may not be what Fn last set. The picture's screen
+shows the last picture sent from this browser (from Your GIFs; **Switch GIF**
+on the Screen card goes there). The keyboard can't send its screen back, so if
+it was changed another way the picture may be out of date. **Pause GIF** stops
+it; it starts paused if your system asks for reduced motion.
 
 **Light and dark.** The page follows your system's light or dark setting. The
 **Light mode** / **Dark mode** button at the top switches to the other one and
