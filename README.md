@@ -66,8 +66,14 @@ settings, since their crop and look are already in the pictures.
 **Use a timing test instead** (step 1) loads a made-up animation, the numbers
 1 to 20 at 125 ms each, to check that the keyboard plays at the speed the page
 shows under *One loop*: about 2.4 s at 1× and 10 s at ¼×. The page sends each
-frame's time as one byte in 20 ms steps (as nova75 and f108-pro document), but
-that hasn't been confirmed on a NOVA75's screen yet.
+frame's time as one byte in 20 ms steps (as nova75 and f108-pro document). On a
+real NOVA75 the timing test played at the expected speeds (about 3 s at 1×,
+10 s at ¼×), but some GIFs were reported to play much faster than sent.
+
+**Number the frames** (step 4, Testing) prints each frame's number and the time
+it should show (for example "7/22" and "0.28 s") in the top-left corner of every
+frame, to see on the keyboard whether it shows every frame and for how long.
+It's off by default and changes only the pictures, not how they're sent.
 
 The factory animation can't be read from the keyboard, so it can't be backed
 up or put back by this page.
@@ -270,7 +276,7 @@ script files are mixed can look as if nothing changed. Before each merge, stamp
 a new version:
 
 ```bash
-tools/release.sh 2026.12.18-1
+tools/release.sh 2026.12.21-1
 ```
 
 This adds `?v=<version>` to the stylesheet, the entry script and every module

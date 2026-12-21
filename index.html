@@ -6,8 +6,8 @@
   <meta name="color-scheme" content="light dark">
   <script>try { document.querySelector('meta[name="color-scheme"]').content = localStorage.getItem('nova75.colorScheme') ?? 'light dark'; } catch {}</script>
   <title>NOVA75 Configurator</title>
-  <link rel="stylesheet" href="style.css?v=2026.12.18-1">
-  <script type="module" src="js/app.js?v=2026.12.18-1"></script>
+  <link rel="stylesheet" href="style.css?v=2026.12.21-1">
+  <script type="module" src="js/app.js?v=2026.12.21-1"></script>
 </head>
 <body>
   <header class="bar">
@@ -226,6 +226,10 @@
               <legend>That's <span id="trim-count"></span> frames, but the keyboard holds up to 107. Which should it keep?</legend>
               <label><input type="radio" name="trim" value="spread" checked> <span><strong>Spread across the whole animation</strong><span class="hint">Plays all of it; motion is a little less smooth.</span></span></label>
               <label><input type="radio" name="trim" value="first"> <span><strong>The first 107 frames</strong><span class="hint">Smooth motion, but the end is cut off.</span></span></label>
+            </fieldset>
+            <fieldset class="choices">
+              <legend>Testing</legend>
+              <label><input type="checkbox" id="stamp"> <span><strong>Number the frames</strong><span class="hint">Prints each frame’s number and how long it should show (for example “7/22” and “0.28 s”) in the top-left corner, to check the keyboard plays every frame at the right speed. Turn it off for normal use.</span></span></label>
             </fieldset>
           </div>
           <p id="timing-note" class="hint"></p>

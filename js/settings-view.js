@@ -1,10 +1,10 @@
 // Keyboard settings page (#/settings): the screen clock, and the function settings (sleep, key
 // response, Win / Alt+Tab / Alt+F4 locks). Settings are read back after saving to check them.
 
-import { log, hex } from './log.js?v=2026.12.18-1';
-import { OP } from './protocol.js?v=2026.12.18-1';
-import { parseSettings } from './parse.js?v=2026.12.18-1';
-import { SLEEP, buildSettingsPacket, buildClockPacket, sameSettings } from './settings.js?v=2026.12.18-1';
+import { log, hex } from './log.js?v=2026.12.21-1';
+import { OP } from './protocol.js?v=2026.12.21-1';
+import { parseSettings } from './parse.js?v=2026.12.21-1';
+import { SLEEP, buildSettingsPacket, buildClockPacket, sameSettings } from './settings.js?v=2026.12.21-1';
 
 const $ = (sel) => document.querySelector(sel);
 const $$ = (sel) => [...document.querySelectorAll(sel)];
