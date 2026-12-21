@@ -2,8 +2,8 @@
 // keyboard.js. Shared by the Lighting page and the home page. The keyboard draws its own version;
 // effects that react to typing are shown with a made-up key press about once a second.
 
-import { repaintKeyboard } from './keyboard.js?v=2026.12.21-1';
-import { MAX_LEVEL } from './lighting.js?v=2026.12.21-1';
+import { repaintKeyboard } from './keyboard.js?v=2026.12.21-2';
+import { MAX_LEVEL } from './lighting.js?v=2026.12.21-2';
 
 const STILL = new Set([0, 1, 6]); // off, static, rainbow wheel: nothing moves
 

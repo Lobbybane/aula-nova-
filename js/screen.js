@@ -68,6 +68,34 @@ export const delayByte = (ms) => Math.max(1, Math.round(Math.min(MAX_MS, Math.ma
 /** How long the keyboard will really show a frame, in ms. */
 export const shownMs = (ms) => delayByte(ms) * 20;
 
+/**
+ * On a real NOVA75 every frame showed for about 40 ms whatever delay byte it was given (the stock
+ * animation is 40 ms a frame too), so a frame that should show longer is sent several times.
+ */
+export const KEYBOARD_FRAME_MS = 40;
+
+/**
+ * How many times to send each frame so the keyboard, showing every copy for about
+ * KEYBOARD_FRAME_MS, plays close to the chosen times. If that's more than `max` frames in all,
+ * every frame gets proportionally fewer copies (at least one each).
+ * @param {number[]} msList the chosen time of each frame (at most `max` of them)
+ * @returns {number[]} copies per frame, each at least 1
+ */
+export function repeatPlan(msList, max = MAX_FRAMES, pace = KEYBOARD_FRAME_MS) {
+  const plan = (p) => msList.map((ms) => Math.max(1, Math.round(Math.max(MIN_MS, ms) / p)));
+  const count = (p) => plan(p).reduce((a, b) => a + b, 0);
+  if (count(pace) <= max) return plan(pace);
+  // Too many: treat each copy as longer (the same for every frame, so frames keep their
+  // proportions) until they fit.
+  let lo = pace, hi = pace;
+  while (count(hi) > max) hi *= 2;
+  for (let i = 0; i < 40; i++) {
+    const mid = (lo + hi) / 2;
+    if (count(mid) > max) lo = mid; else hi = mid;
+  }
+  return plan(hi);
+}
+
 /** Write 240 × 135 RGBA pixels into `out` at `at` as RGB565 little-endian. */
 export function packRgb565(rgba, out, at) {
   for (let i = 0, j = at; i < rgba.length; i += 4, j += 2) {

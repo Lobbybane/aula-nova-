@@ -5,14 +5,14 @@
 // Every option here only changes the pixels and frame times that are prepared in the browser.
 // The upload itself (protocol.js uploadScreen) and its checks are the same whatever is chosen.
 
-import { log } from './log.js?v=2026.12.21-1';
-import { openMedia, MediaError, timingTest } from './media.js?v=2026.12.21-1';
-import { Cropper, drawCropped, orientInto, turnedSize, MAX_ZOOM } from './cropper.js?v=2026.12.21-1';
+import { log } from './log.js?v=2026.12.21-2';
+import { openMedia, MediaError, timingTest } from './media.js?v=2026.12.21-2';
+import { Cropper, drawCropped, orientInto, turnedSize, MAX_ZOOM } from './cropper.js?v=2026.12.21-2';
 import {
   WIDTH, HEIGHT, MAX_FRAMES, MIN_MS, MAX_MS, PAGE_SIZE, pagesFor, pickFrames, sequence, shownMs, quantize, dither, buildBuffer,
-  framesFromBuffer,
-} from './screen.js?v=2026.12.21-1';
-import { addSent, listGifs, getBuffer, getSource, deleteGif, migrateOld } from './gif-history.js?v=2026.12.21-1';
+  framesFromBuffer, repeatPlan, KEYBOARD_FRAME_MS,
+} from './screen.js?v=2026.12.21-2';
+import { addSent, listGifs, getBuffer, getSource, deleteGif, migrateOld } from './gif-history.js?v=2026.12.21-2';
 
 const $ = (sel) => document.querySelector(sel);
 const $$ = (sel) => [...document.querySelectorAll(sel)];
@@ -24,7 +24,7 @@ const SPEEDS = [0.25, 1 / 3, 0.5, 2 / 3, 0.75, 1, 1.25, 1.5, 2, 3, 4];
 const SPEED_TEXT = ['¼×', '⅓×', '½×', '⅔×', '¾×', '1× (as in the GIF)', '1¼×', '1½×', '2×', '3×', '4×'];
 
 const LOOK_DEFAULTS = { rotate: 0, flipH: false, flipV: false, fit: 'fill', background: '#000000', brightness: 100, contrast: 100, saturation: 100, sharp: false, dither: false };
-const TIMING_DEFAULTS = { direction: 'forward', timing: 'gif', speed: 5, fixedMs: 100, trim: 'spread', stamp: false };
+const TIMING_DEFAULTS = { direction: 'forward', timing: 'gif', speed: 5, fixedMs: 100, trim: 'spread', stamp: false, repeat: true };
 
 let ctx; // { context(), setBusy(on, what), onUploaded(result), onHistory(list, currentId) } from app.js
 let media = null;
@@ -32,6 +32,7 @@ let source = null; // how the loaded picture can be opened again: {kind: 'file',
 let cropper;
 let opts = { ...LOOK_DEFAULTS, ...TIMING_DEFAULTS, from: 0, to: 0 };
 let selection = []; // [{ index, ms }] source frames that will be sent, with their time
+let copies = []; // how many times each frame in `selection` is sent (see repeatPlan)
 let playToken = 0;
 let playing = !reducedMotion.matches;
 let uploading = false;
@@ -92,6 +93,7 @@ export function initScreenView(hooks) {
   $('#speed').addEventListener('input', (e) => { opts.speed = Number(e.target.value); recompute(); });
   $('#fixed-ms').addEventListener('input', (e) => { opts.fixedMs = Number(e.target.value); recompute(); });
   $('#stamp').addEventListener('change', (e) => { opts.stamp = e.target.checked; renderPreview(); });
+  $('#repeat').addEventListener('change', (e) => { opts.repeat = e.target.checked; recompute(); });
   $('#btn-reset-timing').addEventListener('click', () => {
     Object.assign(opts, TIMING_DEFAULTS, { from: 0, to: media ? media.durations.length - 1 : 0 });
     recompute();
@@ -280,6 +282,7 @@ function syncControls() {
   $('#sharp').checked = opts.sharp;
   $('#dither').checked = opts.dither;
   $('#stamp').checked = opts.stamp;
+  $('#repeat').checked = opts.repeat !== false;
   setSlider('speed', opts.speed, SPEED_TEXT[opts.speed]);
   setSlider('fixed-ms', opts.fixedMs, `${opts.fixedMs} ms · ${(1000 / opts.fixedMs).toFixed(opts.fixedMs > 100 ? 1 : 0)} frames a second`, 'fixed-out');
   $('#speed-row').hidden = opts.timing !== 'gif';
@@ -314,14 +317,18 @@ function recompute() {
   const speed = SPEEDS[opts.speed];
   selection = picked.map((f) => ({ index: seq[f.index].src, ms: opts.timing === 'fixed' ? opts.fixedMs : f.ms / speed }));
 
-  const loop = sum(selection.map((f) => shownMs(f.ms)));
-  const pages = pagesFor(selection.length);
+  copies = !still && opts.repeat !== false ? repeatPlan(selection.map((f) => f.ms)) : selection.map(() => 1);
+  const sent = sum(copies);
+  const loop = sum(selection.map((f, i) => shownMs(f.ms / copies[i]) * copies[i])); // as sent, copies included
+  const onKeyboard = sent * KEYBOARD_FRAME_MS; // about how long the keyboard really takes (see KEYBOARD_FRAME_MS)
+  const pages = pagesFor(sent);
   const facts = [
     ['Frames', still ? 'One still picture'
       : seq.length > MAX_FRAMES ? `${selection.length} of ${seq.length} (the keyboard’s limit is ${MAX_FRAMES})`
       : seq.length === n ? String(n) : `${seq.length} (of ${n} in the file)`],
   ];
   if (!still) facts.push(['One loop', `${(loop / 1000).toFixed(1)} seconds`]);
+  if (!still && sent > selection.length) facts.push(['Sent as', `${sent} frames (each one repeated, so the keyboard plays it slower)`]);
   facts.push(['To send', `${fmt(pages)} blocks (${(pages * PAGE_SIZE / 1048576).toFixed(1)} MB)`]);
   kv($('#gif-facts'), facts);
 
@@ -332,7 +339,10 @@ function recompute() {
 
   const notes = [];
   if (!still && selection.some((f) => f.ms < MIN_MS)) notes.push(`Some frames are quicker than the keyboard’s shortest frame time (${MIN_MS} ms), so they’ll play a little slower.`);
-  if (!still && selection.some((f) => f.ms > MAX_MS)) notes.push(`Some frames are longer than the keyboard’s longest frame time (${MAX_MS / 1000} s), so they’ll be cut to ${MAX_MS / 1000} s.`);
+  if (!still && opts.repeat === false && selection.some((f) => f.ms > MAX_MS)) notes.push(`Some frames are longer than the keyboard’s longest frame time (${MAX_MS / 1000} s), so they’ll be cut to ${MAX_MS / 1000} s.`);
+  if (!still && Math.abs(onKeyboard - loop) > Math.max(300, loop * 0.2)) {
+    notes.push(`The keyboard shows each frame for about ${KEYBOARD_FRAME_MS / 1000} s, so it will play one loop in about ${(onKeyboard / 1000).toFixed(1)} seconds${sent >= MAX_FRAMES ? ` (it holds at most ${MAX_FRAMES} frames, so this is as slow as this animation can go)` : opts.repeat === false ? ' (repeating frames is turned off)' : ''}.`);
+  }
   $('#timing-note').textContent = notes.join(' ');
 
   const minutes = (pages * (measuredMsPerPage || GUESS_MS_PER_PAGE)) / 60000;
@@ -437,8 +447,9 @@ function renderPreview() {
 async function upload() {
   const c = ctx.context();
   if (!media || uploading || !c.ready) return;
-  const pages = pagesFor(selection.length);
-  if (!(await confirmUpload(selection.length, pages))) {
+  const total = sum(copies);
+  const pages = pagesFor(total);
+  if (!(await confirmUpload(total, pages))) {
     log('INFO', 'screen: upload cancelled at the confirmation');
     return;
   }
@@ -461,7 +472,10 @@ async function upload() {
       label.textContent = `Preparing frame ${i + 1} of ${selection.length}…`;
       const mark = { n: i + 1, total: selection.length, ms: shownMs(selection[i].ms) };
       const img = finalPixels(await preparedFrame(selection[i].index, scratch), mark);
-      frames.push({ rgba: img.data.slice(), ms: selection[i].ms });
+      // Each copy keeps its share of the time, so the loop is right if the keyboard does use it.
+      const r = copies[i] || 1;
+      const rgba = img.data.slice();
+      for (let c = 0; c < r; c++) frames.push({ rgba, ms: selection[i].ms / r });
       bar.value = (i + 1) / selection.length * 0.05;
     }
     const buffer = buildBuffer(frames);
@@ -740,6 +754,7 @@ function describeOptions() {
     `frames ${o.from + 1}-${o.to + 1}`, o.direction, o.timing === 'fixed' ? `${o.fixedMs} ms each` : `speed ${SPEEDS[o.speed].toFixed(2)}x`,
     `trim ${o.trim}`, `turn ${o.rotate}`, o.flipH && 'mirror', o.flipV && 'flip', o.fit, o.fit === 'fit' && `bg ${o.background}`,
     `filter ${filterText()}`, o.sharp && 'sharp', o.dither && 'dither', o.stamp && 'frame numbers',
+    o.repeat === false ? 'no repeats' : `repeats ${copies.join('/')}`,
   ].filter(Boolean).join(', ');
 }
 

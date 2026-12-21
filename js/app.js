@@ -3,25 +3,25 @@
 // (#/settings): function settings and the screen clock. Details (#/details): safety checks, raw
 // readings and the packet log. Every write happens only once the identity checks and reads passed.
 
-import { initLog, log, logText, clearLog, hex16 } from './log.js?v=2026.12.21-1';
-import { describe, logDescription, openVendorInterfaces, collectionText, roleOf, ROLE_LABEL } from './hid.js?v=2026.12.21-1';
-import { EXPECTED, evaluate } from './identity.js?v=2026.12.21-1';
-import { Nova75 } from './protocol.js?v=2026.12.21-1';
-import { readAll, buildBackup, SECTIONS } from './reads.js?v=2026.12.21-1';
-import { renderKeyboard } from './keyboard.js?v=2026.12.21-1';
-import { paintEffect, isAnimated } from './light-preview.js?v=2026.12.21-1';
-import { FACTORY } from './lighting.js?v=2026.12.21-1';
-import { getBuffer } from './gif-history.js?v=2026.12.21-1';
-import { framesFromBuffer } from './screen.js?v=2026.12.21-1';
-import { KEY_BY_INDEX, keyName } from './layout.js?v=2026.12.21-1';
-import { USER_LIGHT } from './parse.js?v=2026.12.21-1';
-import { initScreenView, update as updateScreenView, loadHistory, editSaved } from './screen-view.js?v=2026.12.21-1';
-import { initLightingView, update as updateLightingView, setLightingVisible } from './lighting-view.js?v=2026.12.21-1';
-import { initKeysView, update as updateKeysView } from './keys-view.js?v=2026.12.21-1';
-import { initSettingsView, update as updateSettingsView, setSettingsVisible } from './settings-view.js?v=2026.12.21-1';
+import { initLog, log, logText, clearLog, hex16 } from './log.js?v=2026.12.21-2';
+import { describe, logDescription, openVendorInterfaces, collectionText, roleOf, ROLE_LABEL } from './hid.js?v=2026.12.21-2';
+import { EXPECTED, evaluate } from './identity.js?v=2026.12.21-2';
+import { Nova75 } from './protocol.js?v=2026.12.21-2';
+import { readAll, buildBackup, SECTIONS } from './reads.js?v=2026.12.21-2';
+import { renderKeyboard } from './keyboard.js?v=2026.12.21-2';
+import { paintEffect, isAnimated } from './light-preview.js?v=2026.12.21-2';
+import { FACTORY } from './lighting.js?v=2026.12.21-2';
+import { getBuffer } from './gif-history.js?v=2026.12.21-2';
+import { framesFromBuffer } from './screen.js?v=2026.12.21-2';
+import { KEY_BY_INDEX, keyName } from './layout.js?v=2026.12.21-2';
+import { USER_LIGHT } from './parse.js?v=2026.12.21-2';
+import { initScreenView, update as updateScreenView, loadHistory, editSaved } from './screen-view.js?v=2026.12.21-2';
+import { initLightingView, update as updateLightingView, setLightingVisible } from './lighting-view.js?v=2026.12.21-2';
+import { initKeysView, update as updateKeysView } from './keys-view.js?v=2026.12.21-2';
+import { initSettingsView, update as updateSettingsView, setSettingsVisible } from './settings-view.js?v=2026.12.21-2';
 
 /** Release version: stamped by tools/release.sh into every file URL, and shown in the footer. */
-const RELEASE = '2026.12.21-1';
+const RELEASE = '2026.12.21-2';
 
 const $ = (sel) => document.querySelector(sel);
 
